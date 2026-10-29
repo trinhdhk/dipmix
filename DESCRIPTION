@@ -1,0 +1,22 @@
+Package: dipmix
+Title: Double Inverse Probability Weighted Mixed Models
+Version: 0.0.2026.10.1
+Authors@R: person("Trinh", "Dong", role = c("aut", "cre"), email = "46802143+trinhdhk@users.noreply.github.com")
+Description: Fits mixed models with separate inverse probability weights for
+    measurements and subject effects. Normalises both sets of weights by the
+    mean subject weight for both likelihood and Bayesian estimation, preserving
+    the change of variables for Gaussian subject effects. Provides Bayesian
+    estimation through 'brms' and likelihood
+    estimation through 'TMB', with summaries, predictions and worked examples.
+License: GPL-3
+Encoding: UTF-8
+Depends: R (>= 4.1.0)
+Imports: stats, utils, reformulas, TMB, rlang, nlme
+Suggests: brms (>= 2.23.0), cmdstanr, rstan, posterior, ggplot2, testthat (>= 3.0.0),
+    covr, knitr, rmarkdown, glmmTMB
+LinkingTo: TMB, RcppEigen
+SystemRequirements: C++17; Stan toolchain for Bayesian fitting
+VignetteBuilder: knitr
+Config/testthat/edition: 3
+Roxygen: list(markdown = TRUE)
+Config/roxygen2/version: 8.1.0

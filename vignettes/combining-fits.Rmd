@@ -1,0 +1,366 @@
+---
+title: "Combining parametric bootstrap fits"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{Combining parametric bootstrap fits}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(collapse = TRUE, comment = "#>")
+library(dipmix)
+```
+
+## The bootstrap procedure
+
+`combine()` implements a Rubin variance adaptation for parametric bootstrap
+repeats of the double weighted model. There are no imputed datasets in this
+procedure. In the supplied `fit_weight.R`, longitudinal responses are retained
+and the survival probabilities used to calculate selection weights vary between
+repeats. Each repeat gives a conditional outcome estimate and its covariance.
+The between-repeat variation represents sensitivity to the estimated weights.
+
+All fits must have the same formula, family, links and backend. Supply the
+bootstrap fits as a list. An optional original `reference` fit reproduces the
+centred calculation in `fit_region()`:
+
+```{r calls, eval=FALSE}
+pooled <- combine(bootstrap_fits, reference = original_fit)
+summary(pooled)
+vcov(pooled)
+```
+
+The reference is not a bootstrap repeat and is not counted in the number of
+repeats. Without a reference, the point estimate is the bootstrap mean and the
+between-repeat covariance is centred on that mean.
+
+## Refit datasets in one call
+
+Use `mix()` when the bootstrap datasets are ready but have not yet been
+fitted. It retains the main formula, family, backend and Bayesian priors, refits
+each dataset, and combines the results with the main fit as reference.
+
+If there is no fitted main model, use `dip(..., data = data.frame())` to save
+an unfitted template, or supply the formula directly to `mix()`. Both forms fit
+only the supplied bootstrap datasets. The point estimate is the bootstrap mean,
+the between-repeat covariance is centred on that mean, and `reference` is NULL.
+
+```{r template-calls, eval=FALSE}
+template <- dip(y ~ time + (1 | id), data.frame(), "id", "time",
+                weights = "weight", backend = "TMB")
+pooled <- mix(template, bootstrap_data)
+pooled <- mix(y ~ time + (1 | id), bootstrap_data,
+              id = "id", time = "time", weights = "weight", backend = "TMB")
+```
+
+An empty-data template stores column names rather than row-wise vectors. Its
+model, family, priors and fitting settings are checked against the bootstrap
+data during fitting. See the model templates vignette for a complete example.
+
+```{r refit-calls, eval=FALSE}
+pooled <- mix(main_fit, bootstrap_data, weights = "weight")
+summary(pooled)
+predict(pooled, grid, interval = "confidence")
+plot(pooled, grid)
+```
+
+`bootstrap_data` is a list of at least two data frames. Every frame includes the
+model variables and a bootstrap weight column. When the column name matches
+the setup used for the main fit, `weights` may be omitted. Probability and
+stabilising-numerator columns are also supported. Each dataset supplies its own
+subject weights, or its earliest measurement weight is used as in the main fit.
+For both brms and TMB, the method normalises both sets of weights separately
+for each repeat, using that repeat's mean subject weight.
+
+`VarCorr(pooled)` also retains the main fit's subject-effect covariance when a
+reference is present. TMB results use the glmmTMB arrangement and print method.
+Request `VarCorr(pooled, uncertainty = TRUE)` and extract its `uncertainty`
+attribute for Rubin-corrected standard errors of standard deviations,
+correlations, covariances and dispersion. Each within-fit covariance is
+calculated by the delta method on the fitted TMB coordinates. These are
+approximate t intervals and may extend outside a parameter's possible range.
+
+Without a reference, the displayed TMB covariance is calculated at the mean
+log standard deviations and unrestricted correlation coordinates. The optional
+uncertainty table instead averages the derived quantities across fits. These
+two centres can differ because the transformation is non-linear. Both preserve
+the full estimated correlations between the covariance parameters.
+
+For combined Bayesian fits, `VarCorr(pooled)` has the usual brms list and array
+dimensions, with standard errors and intervals calculated from the Rubin
+adaptation. `VarCorr(pooled, summary = FALSE)` returns an equal-weight mixture
+of variance-component draws. The `rubin` attribute records the corrected
+moments; the standard deviation of the returned draws remains the mixture
+standard deviation.
+
+Alternatively, supply stacked data and a repeat column:
+
+```{r stacked-calls, eval=FALSE}
+pooled <- mix(main_fit, stacked_data, weights = "weight", replicate = "repeat")
+```
+
+The first appearance of each repeat identifier determines fitting order. Named
+lists retain their names. Every repeat is retained in `pooled$fits`; invalid
+weights or failed fits identify the dataset and stop the calculation.
+
+Fitting settings are inherited and may be overridden. For example, change brms
+sampling settings using `iter`, `warmup`, `chains`, `cores` and `seed`, or TMB
+iteration limits using `control`. Bayesian seeds advance across repeats when a
+base seed is given. Trial columns are inherited; original trial vectors are
+matched by subject and visit time, so shuffled rows retain the correct counts.
+For tied measurements with different trial counts, supply an explicit trial
+column to identify the count for each processing method.
+
+## Variance components and finite repeats
+
+`summary(pooled)` prints a variance table alongside the estimates. Extract it
+with `pooled$variance` or `summary(pooled)$variance`. `Within` is the mean
+variance from the bootstrap fits; `Between` is their variation about the main
+fit when supplied, otherwise about their mean. `Finite.repeat` is the additional
+contribution $B/m$ for a limited number of repeats, and `Total` is
+$W+B+B/m$. The main fit is excluded from the within-replicate mean and the
+repeat count. All columns are variances, rather than standard errors.
+
+For complete covariance matrices, use `pooled$within`, `pooled$between` and
+`pooled$total`; the same matrices remain in `pooled$pool`. The table uses the
+parameter scales chosen for combining: TMB scale parameters are on log scales
+and its correlation parameters are unrestricted coordinates. For corrections
+on statistical scales, use the moments attached to `fixef(pooled)`,
+`ranef(pooled)` or `VarCorr(pooled, uncertainty = TRUE)`.
+
+Let $m$ be the number of bootstrap fits, $Q_k$ their estimates and $U_k$ their
+within-fit covariances. TMB supplies its marginal likelihood estimates and
+covariances. For brms, posterior means and covariances supply these quantities.
+Define
+
+$$
+\bar Q=\frac1m\sum_{k=1}^m Q_k,\qquad W=\frac1m\sum_{k=1}^m U_k.
+$$
+
+Without a reference fit, calculate the sample covariance
+
+$$
+B=\frac1{m-1}\sum_{k=1}^m(Q_k-\bar Q)(Q_k-\bar Q)^\mathsf T.
+$$
+
+With a reference estimate $Q_0$, retain $Q_0$ as the reported point estimate
+and calculate instead
+
+$$
+B_0=\frac1{m-1}\sum_{k=1}^m(Q_k-Q_0)(Q_k-Q_0)^\mathsf T.
+$$
+
+This second expression reproduces the supplied helper. It is a second moment
+about the reference, rather than the usual sample covariance. In particular,
+
+$$
+B_0=B+\frac{m}{m-1}(\bar Q-Q_0)(\bar Q-Q_0)^\mathsf T.
+$$
+
+For either choice of between-repeat quantity, the variance correction is
+
+$$
+T=W+B+\frac{B}{m}=W+\left(1+\frac1m\right)B,
+$$
+
+with $B_0$ replacing $B$ when a reference is supplied. The standard error of
+coordinate $r$ is $\sqrt{T_{rr}}$; `vcov()` retains the off-diagonal entries too.
+The term $B/m$ is the chosen allowance for a finite number of bootstrap repeats.
+It vanishes as $m$ increases. More MCMC samples within a fit do not increase $m$.
+
+The algebra is adapted from Rubin (1987); this does not make the bootstrap a
+multiple-imputation procedure. For a conditional distribution indexed by a
+selection-model quantity $\psi$, the law of total covariance gives
+
+$$
+\operatorname{Cov}(Q)=
+E_\psi\{\operatorname{Cov}(Q\mid\psi)\}+
+\operatorname{Cov}_\psi\{E(Q\mid\psi)\}.
+$$
+
+The within/between combination estimates these two contributions when the
+simulations and conditional fits represent this uncertainty decomposition.
+For independent repeat means, the simulation variance of their average is the
+between-repeat covariance divided by $m$. Applying that allowance to a
+reference-centred second moment is the specific adaptation in the helper,
+rather than an unbiased sample-covariance identity.
+
+A full parametric bootstrap that regenerates all outcome data estimates the
+sampling covariance directly through variation between its estimates, as in
+[the standard bootstrap calculation](https://www.stat.cmu.edu/~cshalizi/36-220/lab-7.pdf).
+That between-fit covariance already includes outcome sampling variation.
+Consequently adding within-fit covariance has a different interpretation and
+may count that uncertainty twice. Here the within/between rule is explicit:
+which quantities are simulated determines what each component represents.
+
+## Interval approximation
+
+The package uses marginal t intervals. Write $A_r=(1+1/m)B_{rr}$ and
+$\lambda_r=A_r/T_{rr}$. The default degrees of freedom are
+
+$$
+\nu_r=\frac{m-1}{\lambda_r^2}.
+$$
+
+This is a Satterthwaite approximation treating $W$ as fixed and the between-repeat
+variance as approximately scaled chi-squared. It is not an exact bootstrap
+percentile interval or a guarantee of coverage for a small number of repeats.
+When $B_{rr}=0$, the degrees of freedom are infinite. The reference-centred
+quantity need not have the same scaled chi-squared distribution, so its t
+intervals are also an approximation. The original helper used normal limits;
+the package's t limits can therefore be wider despite matching its variance.
+
+TMB covariance parameters remain on their fitted scales: log standard
+deviations and dispersions, and unconstrained correlation coordinates.
+`log_nu` is $\log(\nu-1)$. A named `corr_unconstrained:*` parameter is a Cholesky
+coordinate rather than a correlation in $[-1,1]$.
+
+## Bayesian samples and corrected standard errors
+
+For brms, every bootstrap fit contributes equally to the returned mixture.
+If counts differ, evenly spaced draws are retained down to the smallest count.
+The variance correction uses all available samples in each fit. Subject-specific
+effects, sampling diagnostics and centred intercepts are excluded by default;
+uncentred `b_Intercept` parameters are retained. Use `variables` for an explicit
+selection of common parameters.
+
+For an equal-weight mixture, ignoring Monte Carlo error,
+
+$$
+V_{\mathrm{mix}}=W+\frac{m-1}{m}B.
+$$
+
+Here $B$ is always the sample covariance about the bootstrap mean, even when
+reported inference uses a reference fit. Without a reference,
+$T-V_{\mathrm{mix}}=2B/m$. Thus the raw mixture standard deviation differs from
+the corrected standard error. With a reference, the mixture mean
+also need not equal the reported point estimate.
+
+The samples retain their original values, including positive scales and valid
+probabilities. `posterior_summary()` reports the corrected standard errors and
+approximate t limits; stretching the samples would risk changing their support.
+
+```{r bayesian-methods, eval=FALSE}
+pooled <- combine(bayesian_bootstrap_fits, reference = bayesian_original_fit)
+draws <- posterior_draws(pooled)
+attr(draws, "rubin")$total
+posterior_summary(pooled)
+```
+
+Direct summaries of `draws` describe the mixture and do not use the attached
+correction. `posterior_predict()` includes future observation variation and is
+not stretched. Check MCMC convergence separately within each fit; chains from
+different fitted distributions should not be treated as chains targeting one
+common posterior. This distinction also appears in
+[brms's guidance on combining fits](https://paulbuerkner.com/brms/reference/brm_multiple.html).
+
+## Complete example: bootstrap survival weights
+
+This illustration fits an exponential survival model using a baseline proxy,
+simulates survival times from that fitted model and re-estimates survival weights.
+It retains the observed longitudinal responses throughout. Uncensored survival
+times are available for the full simulated cohort. A cohort with censoring would
+need a survival model that includes censoring in its likelihood.
+
+```{r bootstrap}
+d <- simulate_dipmix(180, 4, seed = 815)
+population <- attr(d, "population")
+survival_data <- population[!duplicated(population$id), c("id", "proxy", "death")]
+survival_data$event <- 1
+# An exponential hazard exp(alpha + gamma * proxy) has log likelihood
+# log(hazard) - hazard * death. A Poisson model with one event and exposure
+# death has the same parameter-dependent terms; the remaining terms are fixed.
+selection_fit <- glm(event ~ proxy + offset(log(death)),
+                      data = survival_data, family = poisson())
+rate <- function(fit, proxy) {
+  exp(coef(fit)[1] + coef(fit)[2] * proxy)
+}
+d$p_estimated <- exp(-rate(selection_fit, d$proxy) * d$time)
+original_fit <- dip(y ~ time + (1 + time | id), d, "id", "time",
+                       probability = "p_estimated", backend = "TMB")
+
+set.seed(92)
+m <- 12
+bootstrap_data <- lapply(seq_len(m), function(k) {
+  # Simulate survival times, not MRI outcomes, from the fitted selection model.
+  simulated <- survival_data
+  simulated$death <- rexp(nrow(simulated), rate(selection_fit, simulated$proxy))
+  selection_repeat <- glm(event ~ proxy + offset(log(death)),
+                           data = simulated, family = poisson())
+  # Retain the same subjects, visit times and longitudinal responses. Only the
+  # estimated survival probabilities, and hence both weights, change.
+  repeat_data <- d
+  repeat_data$p_estimated <- exp(-rate(selection_repeat, d$proxy) * d$time)
+  repeat_data
+})
+# Refit all supplied weight sets and combine automatically with the main fit.
+# The p_estimated column name is inherited from original_fit.
+pooled <- mix(original_fit, bootstrap_data)
+summary(pooled)
+pooled$variance
+confint(pooled, parm = "time")
+fixef(pooled)
+head(ranef(pooled)$id[, , "time"])
+```
+
+`fixef(pooled)` and `ranef(pooled)` retain the main fit's estimates and correct
+their errors using the bootstrap repeats. Their layout follows the single-fit
+methods, but the limits use approximate t distributions. Subject estimates are
+matched by subject and coefficient names; every repeat must contain the same
+subjects. The `rubin` attribute records the corrected moments. For subject
+effects these are marginal variances, rather than a joint covariance across
+subjects. TMB summaries print corrected fixed, group and family parameter tables;
+the full table on the fitted parameter coordinates remains available as
+`summary(pooled)$coefficients`.
+
+For Bayesian fits, `summary = FALSE` returns an equal-weight mixture of component
+draws. Their spread is the mixture spread: use the summarised extractors or the
+attached corrected moments for Rubin errors. TMB returns estimate vectors or
+subject matrices, without generating posterior draws.
+
+Twelve repeats keep this example short; they are not a universal recommendation.
+The example demonstrates computation, rather than interval coverage. In the
+supplied application, survival predictions come from a joint model; supply its
+parametric bootstrap predictions in place of this simple exponential model.
+Any uncertainty in a stabilising numerator also belongs in each repeat when it
+is part of the intended procedure.
+
+## Predictions and plots
+
+Predict separately in every fit before combining. Positive means use a log
+pooling scale and scalar probabilities use logit. TMB propagates the full
+parameter covariance by the delta method; brms uses the mean and variance of
+expected-response draws, with the delta method for the pooling transformation.
+Estimates and t limits are transformed back. Without a reference, a positive
+pooled estimate is therefore a geometric mean. With a reference, its prediction
+is retained as the centre and bootstrap deviations are calculated on the same
+pooling scale. This matters when the response mean depends on dispersion or
+mixture parameters as well as fixed effects.
+
+Category probabilities are pooled arithmetically; their centres sum to one.
+Marginal limits are clipped to zero and one and need not sum to one. Other
+means and link predictions use the identity scale.
+
+```{r predictions}
+grid <- data.frame(time = seq(1, 4, length.out = 30))
+predictions <- predict(pooled, grid, interval = "confidence")
+head(predictions)
+```
+
+```{r plot, fig.width=6, fig.height=4}
+if (requireNamespace("ggplot2", quietly = TRUE)) plot(pooled, grid)
+```
+
+`conditional_plot(pooled, grid)` uses the same correction. For category
+probabilities specify `category`; for binomial counts supply the trial column
+or `trials`. Limits describe the expected response, not a future observation.
+Without a grid, the main reference fit supplies its original predictor values
+and trial counts. Without a reference, the component predictors must agree.
+TMB combined predictions set subject effects to zero;
+brms can use fitted effects for subjects present in every fit.
+
+For Bayesian fitting, use `backend = "brms"` and adequate sampling settings in
+each call to `dip()`. The same `combine`, `summary`, `predict` and plotting
+methods apply. The bootstrap simulations are carried out by the analyst; the
+package combines the fitted results and does not choose a selection model.

@@ -1,0 +1,119 @@
+---
+title: "Observation weights over time"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{Observation weights over time}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(collapse = TRUE, comment = "#>")
+library(dipmix)
+```
+
+## Individual measurement weights
+
+In double weighting, $w_{ij}$ is the weight for observation $j$ of subject
+$i$, while $w'_i$ is the subject weight. `plot_weights()` displays the
+observation weights across time for each subject. `weight_data()` returns the
+same values as a table. All measurements are retained, including measurements
+made by more than one processing method at the same time.
+
+```{r fit}
+d <- simulate_dipmix(40, 4, seed = 14)
+d$weight <- 1 / d$probability
+fit <- dip(y ~ time + (1 | id), d, id = "id", time = "time",
+           weights = "weight", backend = "TMB")
+head(weight_data(fit))
+```
+
+```{r plot, eval=requireNamespace("ggplot2", quietly=TRUE)}
+plot_weights(fit, subjects = head(unique(d$id), 4), facet = TRUE)
+```
+
+`scale = "raw"` is the default. It shows supplied observation weights before
+normalisation. With `scale = "normalised"`, each weight is divided by the
+mean subject weight for that fit, matching the weight used in the likelihood.
+The subject weight is used to calculate this divisor but is not plotted.
+
+```{r scales}
+head(weight_data(fit, scale = "normalised", subjects = head(unique(d$id), 2)))
+```
+
+## Variation across bootstrap weights
+
+Create or obtain the bootstrap weights before calling `mix()`. Here the two
+sets only demonstrate the calculation; an analysis should use its own
+parametric bootstrap and enough repeats to estimate between-repeat variation.
+
+```{r bootstrap}
+first <- second <- d
+first$weight <- d$weight * exp(.03 * d$time)
+second$weight <- d$weight * exp(-.02 * d$time)
+boot <- mix(fit, list(first, second))
+inherits(boot, "dipmix")
+head(weight_data(boot, subjects = head(unique(d$id), 2)))
+```
+
+```{r bootstrap-plot, eval=requireNamespace("ggplot2", quietly=TRUE)}
+plot_weights(boot, subjects = head(unique(d$id), 4), facet = TRUE)
+```
+
+For each measurement, the point estimate is the main fit's weight. If the
+combined object has no main fit, the point is the mean across repeats. Denote
+the point estimate by $w_0$, the $k$th repeat by $w_k$, and the number of
+repeats by $m$. The between-repeat variance used by this package is
+
+$$B=\frac{1}{m-1}\sum_{k=1}^{m}(w_k-w_0)^2.$$
+
+The model stores one weight per measurement and repeat; it does not contain a
+separate variance for each of those weights. Consequently the within-repeat
+contribution is $W=0$, and the finite-repeat correction gives
+
+$$T=W+B+B/m=(1+1/m)B.$$
+
+`weight_data()` reports all these components and the standard error $\sqrt T$.
+Limits use the package's approximate marginal t degrees of freedom, $m-1$ when
+$B>0$. They describe variation in the supplied weights and the finite-repeat
+adjustment; they are not a complete uncertainty analysis of the model used to
+estimate weights. The calculations take place on the displayed weight scale,
+so approximate lower limits may be negative. Normalised weights use the
+normalising constant from each separate fit before the variance is calculated.
+For background on using replicate weights to estimate bootstrap variation,
+see [Statistics Canada's discussion of bootstrap variance estimation](https://www150.statcan.gc.ca/n1/pub/12-001-x/2021002/article/00005/03-eng.htm).
+
+## More than one measurement at the same time
+
+If a subject has several measurements at the same time, supply identifying
+columns when plotting a combined fit. For example, use
+`plot_weights(boot, observation = "method")` when `method` identifies the
+processing method at a visit. Several identifying columns may be supplied as
+a character vector. They must distinguish every measurement within subject and
+time in every repeat. Rows are matched using these values, so the order of the
+repeat datasets does not determine which measurements are compared.
+
+Without such a column, a combined fit with tied subject--time measurements
+cannot identify the corresponding observations across repeats and is rejected.
+A single fit still displays every tied observation without an identifier.
+
+```{r multiple-methods}
+methods_data <- d
+methods_data$method <- "A"
+second_method <- methods_data[seq_len(6), ]
+second_method$method <- "B"
+second_method$weight <- 1.2 * second_method$weight
+methods_data <- rbind(methods_data, second_method)
+methods_fit <- dip(y ~ time + (1 | id), methods_data, "id", "time",
+                   weights = "weight", backend = "TMB")
+repeat_a <- repeat_b <- methods_data
+repeat_a$weight <- repeat_a$weight * ifelse(repeat_a$method == "A", 1.03, .97)
+repeat_b$weight <- repeat_b$weight * ifelse(repeat_b$method == "A", .97, 1.03)
+methods_boot <- mix(methods_fit, list(repeat_a, repeat_b))
+head(weight_data(methods_boot, observation = "method"))
+```
+
+```{r multiple-methods-plot, eval=requireNamespace("ggplot2", quietly=TRUE)}
+plot_weights(methods_boot, observation = "method",
+             subjects = head(unique(d$id), 3), facet = TRUE)
+```

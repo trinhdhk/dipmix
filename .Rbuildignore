@@ -1,0 +1,8 @@
+^dipmix\.Rproj$
+^\.Rproj\.user$
+^tools$
+^.*\.tar\.gz$
+^.*\.Rcheck$
+^\.git$
+^Rplots\.pdf$
+^src/.*\.gc(da|no|ov)$

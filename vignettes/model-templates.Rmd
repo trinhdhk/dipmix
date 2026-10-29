@@ -1,0 +1,156 @@
+---
+title: "Model templates and bootstrap means"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{Model templates and bootstrap means}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(collapse = TRUE, comment = "#>")
+library(dipmix)
+```
+
+## Save a model before fitting
+
+An empty data frame tells `dip()` to save an unfitted model template. The
+template contains the formula, subject and time column names, observation
+family, weight and trial column choices, priors and fitting settings. There are
+no observations from which to calculate weights or parameter estimates.
+
+```{r template}
+template <- dip(y ~ time + (1 | id), data.frame(), "id", "time",
+  weights = "weight", backend = "TMB",
+  control = list(iter.max = 1200, eval.max = 1800))
+template
+is.null(template$fit)
+```
+
+The object inherits from `dipmix` and has the additional class
+`dipmix_template`. It can be saved with `saveRDS()`. An empty frame with named
+columns also creates a template. Use column names for weights and trial counts;
+row-wise vectors cannot be matched to observations that have not been supplied.
+Weight columns may be left undecided until `mix()` is called.
+
+## Fit the bootstrap datasets
+
+Generate or obtain the bootstrap weight datasets separately. Here three weight
+sets illustrate the calculation; an analysis should supply its own parametric
+bootstrap and enough repeats to estimate between-repeat variation.
+
+```{r data}
+d <- simulate_dipmix(50, 4, seed = 961)
+d$weight <- 1 / d$probability
+bootstrap_data <- lapply(c(-.04, .01, .05), function(change) {
+  repeat_data <- d
+  repeat_data$weight <- d$weight * exp(change * d$time)
+  repeat_data
+})
+names(bootstrap_data) <- c("first", "second", "third")
+```
+
+```{r fit}
+pooled <- mix(template, bootstrap_data)
+summary(pooled)
+is.null(pooled$reference)
+```
+
+Each repeat calculates its own observation and subject weights and divides
+them by its mean subject weight. The saved model is fitted separately to every
+dataset. Every successful fit contributes once to the combination. A failed
+fit stops the calculation and identifies the repeat.
+
+The resulting `dipmix_combined` object inherits from `dipmix`. Its `fits` list
+contains the fitted repeats; `template` retains the unfitted model. Its
+`reference` is NULL because no main model was fitted. Supplying an ordinary
+fitted model to `mix()` still retains that main fit as the reference.
+
+## The point estimate and variance
+
+Write $Q_k$ for the parameter estimate from repeat $k$, $U_k$ for its covariance,
+and $m$ for the number of repeats. With an unfitted template, the point estimate
+and between-repeat covariance are
+
+$$\bar Q=\frac{1}{m}\sum_{k=1}^{m}Q_k,$$
+
+$$B=\frac{1}{m-1}\sum_{k=1}^{m}(Q_k-\bar Q)(Q_k-\bar Q)^\mathsf{T}.$$
+
+The mean within-repeat covariance and corrected covariance are
+
+$$W=\frac{1}{m}\sum_{k=1}^{m}U_k,\qquad T=W+B+B/m.$$
+
+```{r moments}
+repeat_estimates <- do.call(rbind, lapply(pooled$fits, function(fit) {
+  estimates <- fit$fit$coefficients
+  names(estimates) <- names(coef(pooled))
+  estimates
+}))
+all.equal(coef(pooled), colMeans(repeat_estimates))
+pooled$variance
+```
+
+TMB combines parameters on their fitted scales: scales remain on log scales
+and correlations use unrestricted covariance coordinates. Thus a displayed
+standard deviation need not equal the arithmetic mean of the displayed
+repeat standard deviations. For Bayesian fits, $Q_k$ is the posterior mean
+within each repeat, and $\bar Q$ averages those means with equal contributions.
+The usual approximate marginal t intervals use $T$ and the number of repeats.
+
+## Supply the formula directly
+
+`mix.formula()` makes the same empty-data template and follows the same fitting
+and combination method. Subject and time names and model settings are supplied
+in this call.
+
+```{r formula}
+from_formula <- mix(y ~ time + (1 | id), bootstrap_data,
+  id = "id", time = "time", weights = "weight", backend = "TMB",
+  control = list(iter.max = 1200, eval.max = 1800))
+all.equal(from_formula$pool, pooled$pool)
+```
+
+Both forms accept a list of data frames or stacked data with a repeat column.
+For a stacked frame, add `replicate = "repeat_id"`. Repeats are fitted in their
+order of appearance. Named lists retain their names.
+
+## Use the combined model
+
+```{r prediction}
+grid <- data.frame(time = 0:4)
+predict(pooled, grid, interval = "confidence")
+fixef(pooled)
+```
+
+The summary, prediction, effect and plotting methods use the same combination
+as a call to `combine(bootstrap_fits)` without a reference. Predictions retain
+their usual pooling scales: positive expected responses are pooled on the log
+scale and probabilities on the logit scale. Consequently the mean of fitted
+parameter estimates does not imply an arithmetic mean for every response-scale
+prediction. A common prediction grid is needed if the repeat datasets contain
+different predictor values.
+
+```{r plot, eval=requireNamespace("ggplot2", quietly=TRUE)}
+plot(pooled, grid)
+plot_weights(pooled, subjects = head(unique(d$id), 3))
+```
+
+For TMB draw-based methods, call `draw_H(pooled, nsim = 4000, seed = 42)` to
+draw from the corrected parameter covariance. `posterior_epred()` and
+`posterior_predict()` then use those stored normal draws.
+
+## Families, trials and Bayesian priors
+
+The formula form accepts the same observation family and link choices as
+`dip()`. Binomial counts can be supplied through a trial column or a response
+addition, for example `y | trials(n) ~ time + (1 | id)`. The column must be
+present in every bootstrap dataset. For a template, trial counts must be a
+column name; there are no existing visits from which to match a numeric vector.
+
+Bayesian formula calls can use `brms::bf()` and its auxiliary predictors. Priors
+supplied in the template or formula call are retained in every repeat. Without
+an explicit prior, brms chooses defaults from each repeat's data. Supply an
+explicit prior when the same data-dependent prior is needed across repeats.
+Arguments such as `iter`, `chains`, `cores` and `seed` are saved as fitting
+settings. A supplied Bayesian seed is advanced by one for each successive
+repeat, as for a call with a fitted main model.

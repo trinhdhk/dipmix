@@ -1,0 +1,187 @@
+---
+title: "Response families in brms and TMB"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{Response families in brms and TMB}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(collapse = TRUE, comment = "#>")
+library(dipmix)
+```
+
+## The response family and subject effects
+
+The response family specifies $f(y_{ij}\mid b_i)$; it does not change the
+Gaussian density $g(b_i\mid\Sigma)$ of the subject effects. Both methods use
+
+$$
+\sum_{i,j}v_{ij}\log f(y_{ij}\mid b_i)
++\sum_i a_i\log g(b_i\mid\Sigma),
+\qquad v_{ij}=w_{ij}/c,\quad a_i=w'_i/c,
+\quad c=n^{-1}\sum_i w'_i.
+$$
+
+The subject-effect change of variables therefore has the same correction
+regardless of the response family. The selection assumptions still need to
+be justified for the outcome and population of interest.
+
+brms generates its own response likelihood, including its response additions
+and auxiliary predictors. TMB provides the following named observation families.
+Use `dipmix_family()` without installing brms, or pass a brms or ordinary R
+family object. A family name alone uses its default link.
+
+| Family | Default link | Conditional parameters and response mean |
+|:---|:---|:---|
+| `gaussian` | identity | Location $\mu$, residual standard deviation $\sigma$ |
+| `student` | identity | Location $\mu$, scale $\sigma$, degrees of freedom $\nu>1$ |
+| `poisson` | log | Mean $\mu$ |
+| `negbinomial` | log | Mean $\mu$ and size $k$; variance $\mu+\mu^2/k$ |
+| `bernoulli` | logit | Success probability $p$ |
+| `binomial` | logit | Trial count $m$ and success probability $p$; mean $mp$ |
+| `Gamma` | log | Mean $\mu$ and shape $k$; scale $\mu/k$ |
+| `beta` | logit | Mean $\mu$ and precision $\phi$; shapes $\mu\phi$ and $(1-\mu)\phi$ |
+| `lognormal` | identity | Log location $\mu$, log standard deviation $\sigma$; response mean $\exp(\mu+\sigma^2/2)$ |
+| `weibull` | log | Mean $\mu$ and shape $k$; usual scale $\mu/\Gamma(1+1/k)$ |
+| `exponential` | log | Mean $\mu$; rate $1/\mu$ |
+
+TMB also fits `zero_inflated_poisson`, `zero_inflated_negbinomial`,
+`hurdle_poisson`, `hurdle_negbinomial`, `hurdle_gamma` and `hurdle_lognormal`.
+The mixing or hurdle probability is an estimated intercept, without a covariate
+formula in TMB. brms can model these auxiliary parameters through `bf()`.
+
+Gaussian, Student-t and lognormal models in TMB allow identity, log or inverse
+links. Positive means for count, Gamma, Weibull and exponential responses use
+the log link. Binary, binomial and beta responses allow logit, probit,
+complementary log-log and cauchit links. brms accepts the links supported by its
+own family definitions. If a TMB family or link has not been implemented, the
+package raises an error rather than substituting another density.
+
+## Fit counts or positive outcomes
+
+```{r counts}
+set.seed(80)
+d <- data.frame(id = rep(1:60, each = 4), time = rep(0:3, 60), probability = .8)
+b <- rnorm(60, sd = .4)
+d$y <- rnbinom(nrow(d), mu = exp(.3 + .15*d$time + b[d$id]), size = 3)
+fit <- dip(y ~ time + (1 | id), d, "id", "time",
+               probability = "probability", family = dipmix_family("negbinomial"),
+               backend = "TMB")
+summary(fit)$model$fixed
+head(predict(fit, interval = "confidence"))
+```
+
+The same named family is available through brms:
+
+```{r counts-brms, eval=FALSE}
+fit_bayes <- dip(y ~ time + (1 | id), d, "id", "time",
+                     probability = "probability", family = brms::negbinomial(),
+                     backend = "brms", chains = 4, cores = 4, seed = 80)
+posterior_epred(fit_bayes, data.frame(time = 0:3))
+```
+
+For a positive continuous response, change the data and choose the Gamma family:
+
+```{r gamma}
+d$y <- rgamma(nrow(d), shape = 4,
+              scale = exp(.3 + .15*d$time + b[d$id])/4)
+gamma_fit <- dip(y ~ time + (1 | id), d, "id", "time",
+                     probability = "probability", family = dipmix_family("Gamma"),
+                     backend = "TMB")
+head(predict(gamma_fit))
+```
+
+`Gamma()` from stats defaults to an inverse link; specify `Gamma(link = "log")`
+for TMB or use `dipmix_family("Gamma")`.
+
+## Binomial trials
+
+Trial counts describe the observation distribution. They are distinct from
+inverse probability weights. Supply success counts and trial counts separately.
+Both methods accept `trials = "n"`; ordinary formulas can also use
+`y | trials(n) ~ ...`.
+
+```{r binomial}
+d$n <- 5L
+d$y <- rbinom(nrow(d), d$n, plogis(-.2 + .2*d$time + b[d$id]))
+binomial_fit <- dip(y | trials(n) ~ time + (1 | id), d, "id", "time",
+                        probability = "probability", family = binomial(),
+                        backend = "TMB")
+grid <- data.frame(time = 0:3, n = 10L)
+predict(binomial_fit, grid, interval = "confidence")
+```
+
+These are expected success counts. With `type = "link"`, predictions give the
+linear predictor for the success probability. If trial counts were supplied as
+a numeric vector while fitting, supply new counts through the prediction's
+`trials` argument. A trial column is reused from `newdata`.
+
+## Lognormal and mixture predictions
+
+A lognormal linear predictor describes log location. Response predictions
+include the residual variance term; simply exponentiating the predictor gives
+the conditional median, not the mean. TMB's delta-method intervals use the
+covariance of all estimated parameters, including nuisance parameters on which
+the response mean depends. Subject effects are set to zero for these intervals.
+
+For zero-inflated distributions with mixing probability $\pi$, the response mean
+is $(1-\pi)\mu$. For hurdle counts, it is
+
+$$
+(1-\pi)\frac{\mu}{1-P_f(Y=0)},
+$$
+
+where $f$ is the ordinary count distribution. For positive continuous hurdle
+families the response mean is $(1-\pi)$ times the positive component's mean.
+The Student-t scale is not its standard deviation; when $\nu>2$, that standard
+deviation is $\sigma\sqrt{\nu/(\nu-2)}$. A finite mean is required by the TMB
+parameterisation, but a finite variance is not imposed.
+
+## Additional brms families
+
+brms also supports ordinal, categorical and other response families which TMB
+has not implemented here. Ordered factors are accepted for ordinal outcomes;
+unordered factors are accepted for categorical outcomes. Category-specific
+predictions retain an observation by category shape.
+
+```{r categories, eval=FALSE}
+fit_categories <- dip(y ~ time + (1 | id), d_categories, "id", "time",
+                          probability = "probability", family = brms::categorical())
+probabilities <- predict(fit_categories, data.frame(time = 0:3))
+# With intervals the third dimension contains fit, lower and upper.
+intervals <- predict(fit_categories, data.frame(time = 0:3), interval = "confidence")
+conditional_plot(fit_categories, data.frame(time = 0:3), category = 1)
+```
+
+brms can create several Gaussian subject-effect vectors, for example for separate
+response categories or distributional predictors. Each vector is checked against
+the same subject order and weighted separately. Every covariance matrix must be
+shared across subjects within its vector. Multivariate response models and
+non-linear brms formulas are outside the current scope.
+
+The TMB Laplace integral is exact for Gaussian responses with an identity link.
+Other response families or links use an approximation. The tests compare every
+TMB observation density with an independently calculated R density, and compare
+several unit-weight estimates with glmmTMB. Choosing a supported family does not
+by itself establish the validity of the selection adjustment.
+
+The sampled comparison test uses brms posterior means as the numerical reference
+for Gaussian and Poisson models with correlated subject intercepts and slopes.
+Both fits use the same unequal measurement and subject weights. Fixed effects,
+subject standard deviations, variances, correlation and covariance, Gaussian
+residual scale and predicted response means must differ by at most $0.05$ in
+absolute terms. Weak priors and 300 subjects reduce differences between posterior
+means and likelihood estimates. The test also checks convergence and Monte Carlo
+error. Agreement for these examples does not imply the same accuracy for every
+family or dataset.
+
+With the package installed and CmdStan available, run the comparison from the
+package directory:
+
+```{bash, eval=FALSE}
+DIPMIX_TEST_STAN=true Rscript -e 'library(dipmix); testthat::test_file("tests/testthat/test-backend-agreement.R", stop_on_failure = TRUE)'
+```
+
+The test is skipped in ordinary checks unless `DIPMIX_TEST_STAN=true` is set.
