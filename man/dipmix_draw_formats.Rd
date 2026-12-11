@@ -25,11 +25,11 @@
 \item{...}{Arguments to \code{\link[=posterior_draws]{posterior_draws()}}, including \code{variables}.}
 }
 \value{
-Draws in the requested posterior format.
+Draws in the specified posterior format.
 }
 \description{
 Bayesian fits use their MCMC samples. TMB fits require stored normal draws,
-obtained with \code{dip(..., draw_hessian = TRUE)} or \code{\link[=draw_hessian]{draw_hessian()}}. These draws
+obtained with \code{dipme(..., draw_hessian = TRUE)} or \code{\link[=draw_hessian]{draw_hessian()}}. These draws
 approximate the weighted likelihood; they are not MCMC samples. Approximation
 information is retained as an attribute. Numerical MCMC diagnostics calculated
 on these draws cannot assess convergence of a fitted TMB model.

@@ -8,26 +8,68 @@
 \usage{
 conditional_effects(x, ...)
 
-\method{conditional_effects}{dipmix}(x, ..., nsim = 4000, seed = NULL, re_formula = NA)
+\method{conditional_effects}{dipmix}(
+  x,
+  ...,
+  nsim = 4000,
+  seed = NULL,
+  re_formula = NA,
+  newdata = NULL,
+  axis = x$time,
+  group = NULL,
+  prob = 0.95,
+  category = NULL,
+  plot = TRUE,
+  conditions = NULL
+)
 
-\method{conditional_effects}{dipmix_combined}(x, ..., nsim = 4000, seed = NULL, re_formula = NA)
+\method{conditional_effects}{dipmix_combined}(
+  x,
+  ...,
+  nsim = 4000,
+  seed = NULL,
+  re_formula = NA,
+  newdata = NULL,
+  axis = x$time,
+  group = NULL,
+  prob = 0.95,
+  category = NULL,
+  plot = TRUE,
+  conditions = NULL
+)
 }
 \arguments{
-\item{x}{A fitted dipmix model or brmsfit. Combined dipmix fits are supported
-for TMB.}
+\item{x}{A fitted dipmix model or brmsfit. Both backends support explicit
+prediction grids for combined fits.}
 
-\item{...}{brms conditional-effect choices, such as \code{effects}, \code{conditions},
-\code{prob}, \code{robust}, \code{resolution}, \code{spaghetti} or \code{method}.}
+\item{...}{brms conditional-effect choices, such as \code{effects},
+\code{robust}, \code{resolution}, \code{spaghetti} or \code{method}. With \code{newdata},
+further arguments are passed to \code{predict()}.}
 
 \item{nsim}{Number of normal draws for TMB. When omitted, reuses stored
-draws if available and compatible with the requested subject effects.}
+draws if available and compatible with the specified subject effects.}
 
 \item{seed}{Optional seed, restoring the previous random-number state.}
 
 \item{re_formula}{Subject effects used in predictions, as in brms.}
+
+\item{newdata}{Optional data frame of predictor combinations. Omitting it
+uses the automatic brms grids for the selected effects.}
+
+\item{axis, group}{Horizontal and optional grouping columns in \code{newdata}.}
+
+\item{prob}{Central interval probability.}
+
+\item{category}{Category name or position for a categorical prediction grid.}
+
+\item{plot}{For an explicit grid, return a ggplot when TRUE or its data when FALSE.}
+
+\item{conditions}{Data frame of covariate profiles. brms varies the
+selected effect within each profile.}
 }
 \value{
-A \code{brms_conditional_effects} object. TMB results carry normal
+With \code{newdata}, a ggplot or its prediction table. Otherwise a
+\code{brms_conditional_effects} object. TMB automatic grids carry normal
 approximation information in the \code{dipmix_approximation} attribute.
 }
 \description{
@@ -35,7 +77,7 @@ Bayesian fits use \code{\link[brms:conditional_effects]{brms::conditional_effect
 and \code{\link[=as_brmsfit]{as_brmsfit()}}, then uses the same brms grids, summaries and plotting
 methods. TMB limits are simulated normal-approximation limits; they are not
 posterior credible intervals. The default sets subject effects to zero.
-\code{re_formula = NULL}, or a subject-effect formula, requests joint draws of
+\code{re_formula = NULL}, or a subject-effect formula, selects joint draws of
 fitted subject effects. These require the full joint covariance matrix.
 }
 \details{
@@ -46,7 +88,7 @@ and the effect extractors use approximate marginal t limits.
 \examples{
 if (requireNamespace("brms", quietly = TRUE) && requireNamespace("rstan", quietly = TRUE)) {
   d <- simulate_dipmix(40, 4, seed = 12)
-  fit <- dip(y ~ time + (1 | id), d, "id", "time",
+  fit <- dipme(y ~ time + (1 | id), d, "id", "time",
                 weights = rep(1, nrow(d)), backend = "TMB")
   effects <- conditional_effects(fit, effects = "time", nsim = 500, seed = 42)
   effects$time

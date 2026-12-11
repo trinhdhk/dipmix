@@ -26,7 +26,7 @@ measurements within a subject and time, such as a processing-method column.}
 \item{level}{Probability covered by the combined-fit confidence interval.}
 }
 \value{
-A data frame containing subject, time and any requested observation
+A data frame containing subject, time and any specified observation
 columns, \code{.weight} and \code{.row}. Combined fits additionally contain \code{.se},
 \code{.lower}, \code{.upper}, \code{.within}, \code{.between}, \code{.finite_repeat}, \code{.total} and
 \code{.df}. The \code{rubin} attribute contains the corresponding marginal moments.
@@ -59,7 +59,7 @@ calculated on the weight scale and can extend below zero.
 }
 \examples{
 d <- simulate_dipmix(30, 3, seed = 4)
-fit <- dip(y ~ time + (1 | id), d, "id", "time",
+fit <- dipme(y ~ time + (1 | id), d, "id", "time",
            probability = "probability", backend = "TMB")
 head(weight_data(fit))
 if (requireNamespace("ggplot2", quietly = TRUE)) plot_weights(fit, subjects = head(unique(d$id), 3))

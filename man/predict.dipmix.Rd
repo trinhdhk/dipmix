@@ -42,7 +42,7 @@ normal draws. With \code{type = "link"}, returns \code{\link[=posterior_linpred]
 With \code{simulate = TRUE}, a draws by observation matrix or array.
 Otherwise a numeric vector, or a matrix with fitted values and interval limits.
 For brms category probabilities, returns an observation by category matrix,
-or an observation by category by summary array when intervals are requested.
+or an observation by category by summary array when intervals are specified.
 }
 \description{
 With \code{re_formula = NA}, sets subject effects to zero. For non-linear links

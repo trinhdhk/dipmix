@@ -1,0 +1,27 @@
+url: https://trinhdhk.github.io/dipmix/
+template:
+  bootstrap: 5
+  bootswatch: sandstone
+  light-switch: true
+  math-rendering: mathjax
+
+articles:
+- title: Guides
+  navbar: ~
+  contents:
+  - theory
+  - usage
+  - inference
+  - advanced
+
+redirects:
+- ["articles/end-to-end.html", "articles/usage.html"]
+- ["articles/combining-fits.html", "articles/inference.html"]
+- ["articles/conditional-contrasts.html", "articles/inference.html"]
+- ["articles/stored-tmb-draws.html", "articles/inference.html"]
+- ["articles/tmb-conditional-effects.html", "articles/inference.html"]
+- ["articles/families.html", "articles/advanced.html"]
+- ["articles/model-templates.html", "articles/advanced.html"]
+- ["articles/observation-weights.html", "articles/advanced.html"]
+- ["articles/ordinal-categorical.html", "articles/advanced.html"]
+- ["articles/rtmb-likelihood.html", "articles/theory.html"]

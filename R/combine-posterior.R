@@ -19,9 +19,9 @@
 posterior_draws.dipmix_combined <- function(object, variables = if (object$backend == "TMB") NULL else object$variables, ...) {
   if (object$backend == "TMB") return(posterior_draws.dipmix(object, variables = variables, ...))
   require_bayesian(object)
-  if (length(list(...))) stop("Use variables to select combined parameters.")
+  if (length(list(...))) dipmix_abort("Use variables to select combined parameters.")
   if (!length(variables) || anyDuplicated(variables) || !all(variables %in% object$variables))
-    stop("variables must name distinct combined parameters.")
+    dipmix_abort("variables must name distinct combined parameters.")
   draws <- lapply(object$fits, function(f) as.matrix(posterior_draws(f))[, variables, drop = FALSE])
   result <- posterior::as_draws_matrix(mix_posterior_draws(draws))
   moments <- lapply(draws, function(d) list(estimate = colMeans(d), covariance = stats::cov(d)))
@@ -50,15 +50,15 @@ posterior_draws.dipmix_combined <- function(object, variables = if (object$backe
 posterior_summary.dipmix_combined <- function(x, variables = if (x$backend == "TMB") NULL else x$variables, probs = c(.025, .975), ...) {
   if (x$backend == "TMB") return(posterior_summary.dipmix(x, variable = variables, probs = probs, ...))
   require_bayesian(x)
-  if (length(list(...))) stop("Combined posterior summaries use means, variances and t intervals.")
+  if (length(list(...))) dipmix_abort("Combined posterior summaries use means, variances and t intervals.")
   if (!length(variables) || anyDuplicated(variables) || !all(variables %in% x$variables))
-    stop("variables must name distinct combined parameters.")
+    dipmix_abort("variables must name distinct combined parameters.")
   if (length(probs) != 2L || any(!is.finite(probs)) || probs[1L] <= 0 ||
       probs[2L] >= 1 || probs[1L] >= .5 || abs(sum(probs)-1) > 1e-8)
-    stop("probs must give two symmetric interval probabilities between zero and one.")
+    dipmix_abort("probs must give two symmetric interval probabilities between zero and one.")
   tab <- rubin_table(x$pool, diff(probs))[variables, , drop = FALSE]
   result <- tab[, c("Estimate", "Est.Error", "Lower", "Upper"), drop = FALSE]
-  colnames(result)[3:4] <- paste0("Q", format(100*probs, trim = TRUE))
+  colnames(result)[3:4] <- sprintf("Q%s", label_text(format(100*probs, trim = TRUE)))
   attr(result, "df") <- tab[, "df"]
   result
 }
@@ -159,7 +159,7 @@ check_draw_dimensions <- function(draws) {
   labels <- dimnames(draws[[1L]])[-1L]
   if (!length(target) || !all(vapply(draws, function(d)
     identical(dim(d)[-1L], target) && identical(dimnames(d)[-1L], labels) && dim(d)[1L] >= 2L,
-    logical(1)))) stop("Posterior draws must describe the same observations and categories, with at least two draws per fit.")
+    logical(1)))) dipmix_abort("Posterior draws must describe the same observations and categories, with at least two draws per fit.")
   invisible(NULL)
 }
 

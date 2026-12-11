@@ -1,0 +1,59 @@
+---
+title: "Fit a weighted model"
+format:
+  html:
+    toc: true
+    html-math-method: mathjax
+engine: knitr
+vignette: >
+  %\VignetteIndexEntry{Fit a weighted model}
+  %\VignetteEngine{quarto::html}
+  %\VignetteEncoding{UTF-8}
+---
+
+## Data and study question
+
+We simulate a cohort in which measurements are observed only while a person is alive. A baseline variable is associated both with survival and with the marker. Our aim is to estimate the marker's average change over time. The simulator provides the survival probabilities so we can concentrate on the outcome model.
+
+```{r}
+library(dipmix)
+
+observed <- simulate_dipmix(n = 120, visits = 4, association = 0.7, seed = 16)
+head(observed[c("id", "time", "y", "probability")])
+```
+
+Each row is a measurement. The `id` column identifies the person, `time` gives the visit time, and `probability` gives the chance of being observed at that time. In a study, estimate these probabilities separately and match them to the measurements.
+
+## Fit and interpret
+
+We allow people to have different starting levels. The coefficient of `time` describes the average change per unit of time.
+
+```{r}
+fit <- dipme(y ~ time + (1 | id), observed, id = "id", time = "time",
+           probability = "probability", backend = "TMB")
+summary(fit)
+```
+
+`dipme()` takes the inverse of each probability and uses the earliest measurement weight for each person. If the weights have already been calculated, use `weights = "weight"` in place of `probability`.
+
+```{r}
+fixef(fit)
+grid <- data.frame(time = 1:4)
+predict(fit, grid, interval = "confidence")
+```
+
+These predictions use zero subject effects. For this Gaussian identity-link model, they also give the fitted population mean at each time. The intervals describe uncertainty in that mean given the supplied weights.
+
+## Bayesian fitting
+
+Use `backend = "brms"` to fit the model with Stan. The example below requires brms and a working Stan installation. Use `prepare = TRUE` to review the formula and priors before sampling.
+
+```{r}
+#| eval: false
+bayes <- dipme(y ~ time + (1 | id), observed, id = "id", time = "time",
+             probability = "probability", backend = "brms",
+             chains = 4, cores = 4, seed = 16)
+summary(bayes)
+```
+
+The [inference guide](inference.html) explains how to check and report the fit. The [advanced guide](advanced.html) gives examples with other outcomes and weight choices.

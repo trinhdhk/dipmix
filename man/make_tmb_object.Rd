@@ -4,13 +4,17 @@
 \alias{make_tmb_object}
 \title{Construct the weighted TMB objective}
 \usage{
-make_tmb_object(specification)
+make_tmb_object(specification, random = "b", map = NULL)
 }
 \arguments{
-\item{specification}{Prepared TMB data and parameters.}
+\item{specification}{Prepared model data and parameters.}
+
+\item{random}{Parameters to integrate out; NULL retains the joint density.}
+
+\item{map}{Optional parameter map. NULL fixes unused family parameters.}
 }
 \value{
-A TMB objective with subject effects integrated out.
+An RTMB objective with subject effects integrated out by default.
 }
 \description{
 Construct the weighted TMB objective

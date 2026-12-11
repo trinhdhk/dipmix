@@ -6,3 +6,7 @@
 ^\.git$
 ^Rplots\.pdf$
 ^src/.*\.gc(da|no|ov)$
+^_pkgdown\.yml$
+^docs$
+^vignettes/\.quarto$
+^vignettes/.*_(files|cache)$

@@ -31,7 +31,7 @@ constant within subjects. Defaults to the earliest measurement weight.}
 \item{numerator}{Optional stabilising probabilities in $(0,1]$; defaults to 1.}
 
 \item{normalise}{Whether to divide both weight vectors by the mean subject
-weight. \code{\link[=dip]{dip()}} uses TRUE for both brms and TMB.}
+weight. \code{\link[=dipme]{dipme()}} uses TRUE for both brms and TMB.}
 }
 \value{
 A list with ordered data, subject labels, raw and fitting weights,
@@ -41,14 +41,9 @@ With \code{normalise = FALSE}, the fitting weights equal the raw weights and
 \code{normalisation} is one.
 }
 \description{
-Orders subjects' measurements by time and uses the earliest measurement to
-obtain the subject weight unless supplied explicitly. Measurements from
-different processing methods may share a subject and time. Tied times retain
-input row order; the first row at the earliest time supplies the subject weight.
-When \code{normalise = TRUE}, both sets of weights
-are divided by the mean across subjects, counting each subject once.
-With \out{$c = n^{-1}\sum_i w'_i$}, the weights are \out{$a_i=w'_i/c$} and
-\out{$v_{ij}=w_{ij}/c$}. Hence \out{$\sum_i a_i=n$}.
+Uses the earliest measurement weight for each subject unless you supply a
+separate subject weight. Ties use the first row in the supplied data.
+Both sets of weights are divided by the mean subject weight by default.
 }
 \examples{
 d <- data.frame(id = c(2, 1, 1), time = c(0, 1, 0), p = c(.8, .5, .9))

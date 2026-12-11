@@ -1,0 +1,83 @@
+---
+title: "Weight choices and other outcomes"
+format:
+  html:
+    toc: true
+    html-math-method: mathjax
+engine: knitr
+vignette: >
+  %\VignetteIndexEntry{Weight choices and other outcomes}
+  %\VignetteEngine{quarto::html}
+  %\VignetteEncoding{UTF-8}
+---
+
+## Choose and inspect weights
+
+Use `probability` for observation probabilities or `weights` for calculated weights. To use stabilised weights, give a numerator probability with `numerator`. If the chance of entering the study is known separately, supply its inverse as `subject_weights`, with the same value on every row for that person.
+
+```{r}
+library(dipmix)
+
+observed <- simulate_dipmix(n = 120, visits = 4, seed = 16)
+weights <- dipmix_weights(observed, "id", "time", probability = "probability")
+range(weights$observation_raw)
+weights$ess
+```
+
+The effective sample sizes show how concentrated the weights are across measurements and subjects. Use `plot_weights(fit, subjects = ...)` to see how measurement weights change over time. For a combined fit, the plot includes intervals based on the variation of the weights across repeats.
+
+```{r}
+#| fig-alt: "Measurement weights over time for three subjects."
+fit <- dipme(y ~ time + (1 | id), observed, "id", "time",
+           probability = "probability", backend = "TMB")
+plot_weights(fit, subjects = head(unique(observed$id), 3))
+```
+
+Measurements from different processing methods can share a time. At tied first visits, the first row gives the default subject weight. Give an explicit subject weight if its value should be independent of row order. When matching records across repeats in `plot_weights()`, use `observation = "method"` to distinguish those measurements.
+
+## Choose a response distribution
+
+`dipmix_family()` provides distributions for common outcome types. The brms fitting method also accepts brms family objects and formulas for parameters such as dispersion or the probability of an extra zero.
+
+| Outcome | Example names for RTMB |
+|---|---|
+| Continuous | `gaussian`, `student`, `skew_normal` |
+| Positive | `Gamma`, `lognormal`, `weibull`, `exponential` |
+| Counts | `poisson`, `negbinomial` |
+| Success counts | `bernoulli`, `binomial`, `beta_binomial` |
+| Proportions between zero and one | `beta` |
+| Ordered categories | `cumulative`, `sratio`, `cratio`, `acat` |
+| Unordered categories | `categorical` |
+
+See `?dipmix_family` for links and the available hurdle and zero-inflated models. For binomial counts, specify trial totals with `trials = "total"` or write `count | trials(total)` on the left side of the formula. Predictions are expected counts. For skew normal, the regression describes the response mean.
+
+## Fit an ordered response
+
+The outcome below has three ordered levels. The cumulative model estimates thresholds between adjacent levels and a common time effect. The thresholds replace the usual fixed intercept. A subject intercept still allows each person's outcome tendency to differ.
+
+```{r}
+set.seed(851)
+n <- 150
+ratings <- data.frame(id = rep(seq_len(n), each = 5),
+                      time = rep(seq(-1, 1, length.out = 5), n), weight = 1)
+subject <- rnorm(n, sd = 0.7)
+score <- 0.5 * ratings$time + subject[ratings$id] + rlogis(nrow(ratings))
+ratings$level <- ordered(cut(score, c(-Inf, -0.5, 0.8, Inf),
+                             labels = c("mild", "moderate", "severe")))
+ordinal <- dipme(level ~ time + (1 | id), ratings, "id", "time", "weight",
+               family = "cumulative", backend = "TMB")
+predict(ordinal, data.frame(time = c(-1, 0, 1)))
+```
+
+For unordered categories, use a factor and `family = "categorical"`. The first level is the default reference. Each other level has its own coefficients and its own subject-effect covariance. The category probabilities sum to one for each prediction row. For both outcomes, keep the same observed levels across bootstrap repeats.
+
+## Fit with bootstrap data alone
+
+If no main fit is available, give the formula directly to `mix()`, or use an empty data frame with `dipme()` to save a template. Give weights and trials by column name so the template can use the values from each dataset.
+
+```{r}
+#| eval: false
+template <- dipme(y ~ time + (1 | id), data.frame(), "id", "time",
+                weights = "weight", backend = "TMB")
+pooled <- mix(template, bootstrap_data)
+```

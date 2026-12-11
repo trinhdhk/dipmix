@@ -4,7 +4,7 @@
 \alias{summary.dipmix}
 \title{Summarise a double weighted fit}
 \usage{
-\method{summary}{dipmix}(object, prob = 0.95, probs = NULL, ...)
+\method{summary}{dipmix}(object, prob = 0.95, probs = NULL, ..., priors = FALSE)
 }
 \arguments{
 \item{object}{A fitted dipmix model.}
@@ -15,17 +15,17 @@
 Supply this instead of \code{prob}. brms summaries require symmetric limits.}
 
 \item{...}{Further arguments to the brms summary. Unused for TMB.}
+
+\item{priors}{Prior tables are available through \code{object$priors} and are
+omitted from the printed summary.}
 }
 \value{
 A \code{summary.dipmix} object with statistical tables, weight information
 and convergence results. \code{\link[=print.summary.dipmix]{print.summary.dipmix()}} prints labelled sections.
 }
 \description{
-Bayesian fits contain the usual brms summary. TMB summaries contain
-\code{model$fixed} with brms-style interval columns, \code{model$coefficients$cond}
-with glmmTMB-style Wald statistics, \code{model$random} with standard deviations
-and correlations, and \code{model$dispersion} with family parameter estimates.
-Standard errors use the likelihood Hessian and delta method. Limits use a
-normal approximation. TMB summaries report optimisation checks rather than
-MCMC diagnostics. Weight effective sample sizes describe the weights only.
+Reports regression coefficients, subject effects and family parameters.
+TMB intervals use approximate standard errors from the fitted likelihood.
+Bayesian summaries include sampling diagnostics. Effective sample sizes for
+the weights measure how concentrated the weights are.
 }

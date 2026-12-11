@@ -1,0 +1,41 @@
+---
+title: "Why use two weights?"
+format:
+  html:
+    toc: true
+    html-math-method: mathjax
+engine: knitr
+vignette: >
+  %\VignetteIndexEntry{Why use two weights?}
+  %\VignetteEngine{quarto::html}
+  %\VignetteEncoding{UTF-8}
+---
+
+## Motivation
+
+Suppose we want to describe how a marker changes over time in a cohort. A person may die before their first measurement, and those who enter may die before their next visit. If survival is associated with the marker, people with measurements can differ from the cohort we want to describe. We use one weight for each measurement and one for each person to account for these two forms of selection.
+
+## Measurement and subject weights
+
+For person $i$ at visit $j$, let $p_{ij}$ be the probability that the measurement is observed under the study design. The measurement weight is $w_{ij}=1/p_{ij}$. The subject weight $w'_i$ represents the chance of entering the study. By default, we use the weight of the earliest observed measurement. Supply a separate subject weight if entry probabilities are available.
+
+Let $c$ be the mean of $w'_i$ across subjects. The fitting weights are $v_{ij}=w_{ij}/c$ and $a_i=w'_i/c$. Each person contributes once to $c$, even if they attend several visits.
+
+## Outcome model
+
+Let $b_i$ be the Gaussian subject effects, such as a person's deviation from the common intercept or slope. Let $f$ describe the outcome given these effects, and $g$ describe their distribution. The weighted joint log density is
+
+$$
+\sum_i\sum_j v_{ij}\log f(y_{ij}\mid b_i)
++\sum_i a_i\log g(b_i\mid\Sigma).
+$$
+
+The first term weights the measurements. The second weights the full Gaussian density, including the part that depends on its covariance $\Sigma$.
+
+RTMB estimates the model by integrating over the subject effects with the Laplace approximation. The integral is exact for a Gaussian model with an identity link. In Stan, mean-one subject weights make the shared covariance terms cancel when the Gaussian subject effects are expressed on a standard normal scale. The fitted standard deviations stay in their original units. The parameter log priors are divided by $c$, with the LKJ correlation prior and Stan's change-of-variable adjustments left as specified by the original model.
+
+## Assumptions and uncertainty
+
+The observation probabilities must be positive and estimated from a model that adequately describes selection for the target cohort. Very small probabilities can give a few measurements considerable influence. Review the distribution of weights and compare results under plausible selection models.
+
+Intervals from a single fit treat the weights as given. To study how estimating the weights affects the results, repeat the selection analysis on bootstrap data and refit the outcome model with each set of weights. The [inference guide](inference.html) shows this calculation.

@@ -1,7 +1,7 @@
 test_that("TMB agrees with the analytic Gaussian weighted integral", {
   d <- simulate_dipmix(25, 4, seed = 72)
   d$w <- 1 + seq_len(nrow(d)) / nrow(d)
-  spec <- dip(y ~ time + (1+time|id), d, "id", "time", "w", backend = "TMB", prepare = TRUE)
+  spec <- dipme(y ~ time + (1+time|id), d, "id", "time", "w", backend = "TMB", prepare = TRUE)
   s <- spec$specification
   # Check the supplied powers independently of the prepared weight fields.
   # Otherwise this integral comparison could miss an unintended rescaling.
@@ -16,7 +16,7 @@ test_that("TMB agrees with the analytic Gaussian weighted integral", {
   s$parameters$log_sd <- log(c(.8, .3))
   s$parameters$corr <- .4
   s$parameters$log_sigma <- log(.6)
-  obj <- TMB::MakeADFun(s$data, s$parameters, random = "b", DLL = "dipmix", silent = TRUE)
+  obj <- dipmix:::make_tmb_object(s)
   actual <- obj$fn(obj$par)
   # Independently integrate a quadratic Gaussian density by completing the
   # square, retaining all normalising terms at observation and subject levels.
@@ -44,7 +44,7 @@ test_that("TMB normalises supplied recruitment weights and retains their raw mea
   d <- simulate_dipmix(60,4,seed=23)
   d$w <- 2+.1*d$time
   d$recruitment <- 3+.01*d$id
-  f <- dip(y~time+(1|id),d,"id","time","w","recruitment",backend="TMB")
+  f <- dipme(y~time+(1|id),d,"id","time","w","recruitment",backend="TMB")
   normalisation <- mean(d$recruitment[match(f$weights$labels,as.character(d$id))])
   expect_equal(f$specification$data$obs_weight,d$w[f$weights$order]/normalisation)
   expect_equal(f$specification$data$subject_weight,
@@ -54,20 +54,22 @@ test_that("TMB normalises supplied recruitment weights and retains their raw mea
 })
 
 test_that("normalisation removes the divergent raw variance-boundary term", {
-  # This is a property of the requested powered integral, not an omitted
+  # This is a property of the specified powered integral, not an omitted
   # Jacobian. As a common random-intercept standard deviation s tends to zero,
   # the integral contains s^(n - sum(w'_i)). With weights above one the
   # negative log likelihood therefore tends to minus infinity.
   d <- data.frame(id=rep(1:3,each=2),time=rep(0:1,3),y=c(.2,-.1,.4,.3,-.2,.1),w=2)
-  f <- dip(y~time+(1|id),d,"id","time","w",backend="TMB",prepare=TRUE)
+  f <- dipme(y~time+(1|id),d,"id","time","w",backend="TMB",prepare=TRUE)
   s <- f$specification
   s$parameters$beta <- c(0,0)
   s$parameters$log_sigma <- 0
   raw_data <- s$data
   raw_data$obs_weight <- f$weights$observation_raw
   raw_data$subject_weight <- f$weights$subject_raw
-  raw <- TMB::MakeADFun(raw_data,s$parameters,random="b",DLL="dipmix",silent=TRUE)
-  normalised <- TMB::MakeADFun(s$data,s$parameters,random="b",DLL="dipmix",silent=TRUE)
+  raw_specification <- s
+  raw_specification$data <- raw_data
+  raw <- dipmix:::make_tmb_object(raw_specification)
+  normalised <- dipmix:::make_tmb_object(s)
   evaluate <- function(obj) vapply(c(-3,-8,-13),function(log_sd) {
       p <- obj$par
       p["log_sd"] <- log_sd
@@ -87,8 +89,8 @@ test_that("non-unit weights no longer drive fitting into NaN evaluations", {
   # This example previously shrank the raw-weight standard deviation to about
   # 8e-155 and emitted repeated NaN warnings. Both normalised vectors are now
   # exactly one, so the fit must match the same data with unit input weights.
-  fit <- expect_warning(dip(y~time+(1|id),d,"id","time","w",backend="TMB"),NA)
-  unit <- dip(y~time+(1|id),d,"id","time",weights=rep(1,nrow(d)),backend="TMB")
+  fit <- expect_warning(dipme(y~time+(1|id),d,"id","time","w",backend="TMB"),NA)
+  unit <- dipme(y~time+(1|id),d,"id","time",weights=rep(1,nrow(d)),backend="TMB")
   expect_equal(fit$fit$opt$convergence,0L)
   expect_true(fit$fit$pdHess)
   expect_true(all(is.finite(fit$fit$vcov)))
@@ -100,9 +102,9 @@ test_that("TMB and brms prepare identical observation and subject powers", {
   skip_if_not_installed("brms")
   d <- simulate_dipmix(25,4,seed=72)
   d$recruitment <- 2+.01*d$id
-  tmb <- dip(y~time+(1+time|id),d,"id","time",probability="probability",
+  tmb <- dipme(y~time+(1+time|id),d,"id","time",probability="probability",
                  subject_weights="recruitment",backend="TMB",prepare=TRUE)
-  stan <- dip(y~time+(1+time|id),d,"id","time",probability="probability",
+  stan <- dipme(y~time+(1+time|id),d,"id","time",probability="probability",
                   subject_weights="recruitment",backend="brms",prepare=TRUE)
   expect_equal(tmb$weights,stan$weights)
   expect_equal(tmb$specification$data$obs_weight,
@@ -117,7 +119,7 @@ test_that("unit-weight fits agree with glmmTMB maximum likelihood", {
   if (!suppressWarnings(requireNamespace("glmmTMB", quietly = TRUE)))
     skip("glmmTMB is not installed")
   d <- simulate_dipmix(90, 4, association = 0, seed = 45)
-  f <- dip(y~time+(1+time|id), d, "id", "time", weights = rep(1,nrow(d)), backend = "TMB")
+  f <- dipme(y~time+(1+time|id), d, "id", "time", weights = rep(1,nrow(d)), backend = "TMB")
   g <- glmmTMB::glmmTMB(y~time+(1+time|id), d, family = gaussian(), REML = FALSE)
   expect_equal(unname(f$fit$coefficients[1:2]), unname(glmmTMB::fixef(g)$cond), tolerance = 2e-4)
   expect_equal(unname(f$fit$Sigma), unname(as.matrix(glmmTMB::VarCorr(g)$cond$id)), tolerance = 2e-4, ignore_attr = TRUE)
@@ -129,7 +131,7 @@ test_that("summaries, predictions and conditional curves work", {
   d$sex <- factor(ifelse(d$id %% 2, "F", "M"))
   # Shuffle rows to test restoration of the original measurement order.
   d <- d[rev(seq_len(nrow(d))), ]
-  f <- dip(y~time+sex+(1|id), d, "id", "time", probability = "probability", backend = "TMB")
+  f <- dipme(y~time+sex+(1|id), d, "id", "time", probability = "probability", backend = "TMB")
   expect_s3_class(f, "dipmix")
   expect_true(f$fit$pdHess)
   s <- summary(f)
@@ -153,12 +155,17 @@ test_that("summaries, predictions and conditional curves work", {
   for (method in list(posterior_draws, posterior_epred, posterior_predict, posterior_summary, posterior_linpred))
     expect_error(method(f), "Store TMB draws")
   if (requireNamespace("ggplot2", quietly = TRUE)) {
-    plot <- conditional_plot(f, nd)
+    plot <- conditional_effects(f, newdata = nd)
     expect_s3_class(plot, "ggplot")
     expect_equal(plot$data$fit, p[,"fit"])
     nd$group <- "F"
-    expect_s3_class(conditional_plot(f, nd, group = "group"), "ggplot")
-    expect_error(conditional_plot(f, nd, x = "missing"), "columns")
+    grid_plot <- conditional_effects(f, newdata = nd, group = "group", prob = .8)
+    expect_s3_class(grid_plot, "ggplot")
+    values <- conditional_effects(f, newdata = nd, group = "group", prob = .8, plot = FALSE)
+    expect_identical(values, grid_plot$data)
+    expect_true(all(values$upper - values$lower <= plot$data$upper - plot$data$lower))
+    expect_error(conditional_effects(f, newdata = nd, axis = "missing"), "columns")
+    expect_error(conditional_effects(f, newdata = nd, conditions = nd), "either conditions or newdata")
   }
 })
 
@@ -167,11 +174,11 @@ test_that("Poisson and Bernoulli fits respect their response ranges", {
   d <- data.frame(id = rep(1:60, each = 4), time = rep(0:3, 60), w = 1)
   b <- rnorm(60, sd = .65)
   d$y <- rpois(nrow(d), exp(.2 + .12*d$time + b[d$id]))
-  f <- dip(y~time+(1|id),d,"id","time","w",backend="TMB",family=poisson())
+  f <- dipme(y~time+(1|id),d,"id","time","w",backend="TMB",family=poisson())
   expect_true(all(predict(f, interval="confidence") > 0))
   expect_equal(log(predict(f)), predict(f, type="link"))
   d$y <- rbinom(nrow(d),1,plogis(-.2 + .25*d$time + b[d$id]))
-  f <- dip(y~time+(1|id),d,"id","time","w",backend="TMB",family=binomial())
+  f <- dipme(y~time+(1|id),d,"id","time","w",backend="TMB",family=binomial())
   p <- predict(f, interval="confidence")
   expect_true(all(p > 0 & p < 1))
   expect_equal(plogis(predict(f,type="link")),predict(f))
@@ -179,7 +186,7 @@ test_that("Poisson and Bernoulli fits respect their response ranges", {
 
 test_that("unsupported models and missing rows are refused", {
   d <- simulate_dipmix(20, seed=1)
-  prep <- function(formula = y~time+(1|id), ...) dip(formula,d,"id","time",probability="probability",backend="TMB",prepare=TRUE,...)
+  prep <- function(formula = y~time+(1|id), ...) dipme(formula,d,"id","time",probability="probability",backend="TMB",prepare=TRUE,...)
   expect_output(print(prep()), "Prepared")
   expect_error(prep(y~time), "exactly one")
   expect_error(prep(y~time+id+(1|id)), "cannot also")

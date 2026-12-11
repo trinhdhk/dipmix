@@ -2,7 +2,7 @@ test_that("Stan uses normalised weights and leaves the LKJ prior unchanged", {
   skip_if_not_installed("brms")
   d <- simulate_dipmix(25, seed=8)
   d$w <- 1/d$probability
-  f <- dip(y~time+(1+time|id), d,"id","time","w", prepare=TRUE,
+  f <- dipme(y~time+(1+time|id), d,"id","time","w", prepare=TRUE,
               prior=brms::prior(lkj(2), class="cor"))
   expect_s3_class(f,"dipmix_spec")
   sd <- f$specification$stan_data
@@ -15,26 +15,24 @@ test_that("Stan uses normalised weights and leaves the LKJ prior unchanged", {
   expect_match(f$specification$code, "real dipmix_lkj_prior = lkj_corr_cholesky_lpdf(L_1 | 2);", fixed=TRUE)
   expect_match(f$specification$code, "(lprior - dipmix_lkj_prior) / dipmix_mean_subject_weight", fixed=TRUE)
   expect_false(grepl("target()", f$specification$code, fixed=TRUE))
-  expect_error(dip(y~time+(1|id),d,"id","time","w",prepare=TRUE,threads=2), "Unsupported")
+  expect_error(dipme(y~time+(1|id),d,"id","time","w",prepare=TRUE,threads=2), "Unsupported")
 })
 
 test_that("prior scaling includes every LKJ block and rejects unfamiliar contributions", {
-  code <- paste("real lprior = 0;", "lprior += normal_lpdf(b | 0, 2);",
-                "lprior += lkj_corr_cholesky_lpdf(L_1 | 2);",
-                "lprior += lkj_corr_cholesky_lpdf(L_2 | 3);", "target += lprior;")
-  addition <- dipmix:::stan_prior_scaling(code)
+  code <- "real lprior = 0; lprior += normal_lpdf(b | 0, 2); lprior += lkj_corr_cholesky_lpdf(L_1 | 2); lprior += lkj_corr_cholesky_lpdf(L_2 | 3); target += lprior;"
+  addition <- dipmix:::.stan_prior_scaling(code)
   expect_match(addition, "lkj_corr_cholesky_lpdf(L_1 | 2) + lkj_corr_cholesky_lpdf(L_2 | 3)", fixed=TRUE)
-  expect_error(dipmix:::stan_prior_scaling("target += normal_lpdf(b | 0, 2);"),"unsupported")
+  expect_error(dipmix:::.stan_prior_scaling("target += normal_lpdf(b | 0, 2);"),"unsupported")
   unfamiliar <- sub("lkj_corr_cholesky_lpdf(L_1 | 2)",
                     "2 * lkj_corr_cholesky_lpdf(L_1 | 2)", code, fixed=TRUE)
-  expect_error(dipmix:::stan_prior_scaling(unfamiliar),"LKJ prior contribution is unsupported")
+  expect_error(dipmix:::.stan_prior_scaling(unfamiliar),"LKJ prior contribution is unsupported")
   skip_if_not_installed("brms")
   d <- simulate_dipmix(25,seed=8)
-  f <- dip(brms::bf(y~time+(1+time|id),sigma~time+(1+time|id)),
+  f <- dipme(brms::bf(y~time+(1+time|id),sigma~time+(1+time|id)),
               d,"id","time",probability="probability",prepare=TRUE)
   expect_match(f$specification$code,
                "lkj_corr_cholesky_lpdf(L_1 | 1) + lkj_corr_cholesky_lpdf(L_2 | 1)",fixed=TRUE)
-  single <- dip(y~time+(1|id),d,"id","time",probability="probability",prepare=TRUE)
+  single <- dipme(y~time+(1|id),d,"id","time",probability="probability",prepare=TRUE)
   expect_match(single$specification$code,"real dipmix_lkj_prior = 0;",fixed=TRUE)
 })
 
@@ -51,7 +49,7 @@ test_that("Stan log densities scale parameter priors but retain LKJ and Jacobian
     brms::prior(normal(0,3),class="Intercept") +
     brms::prior(exponential(1.3),class="sigma") +
     brms::prior(exponential(.8),class="sd") + brms::prior(lkj(2),class="cor")
-  f <- dip(y~time+I(time^2)+(1+time+I(time^2)|id),d,"id","time","w",prior=prior,prepare=TRUE)
+  f <- dipme(y~time+I(time^2)+(1+time+I(time^2)|id),d,"id","time","w",prior=prior,prepare=TRUE)
   model <- cmdstanr::cmdstan_model(cmdstanr::write_stan_file(f$specification$code),quiet=TRUE)
   R <- matrix(c(1,.2,.3,.2,1,.1,.3,.1,1),3)
   pars <- list(b=c(.1,-.05),Intercept=.7,sigma=.8,sd_1=c(.6,.9,1.1),
@@ -69,11 +67,17 @@ test_that("Stan log densities scale parameter priors but retain LKJ and Jacobian
     output_file <- tempfile(fileext=".csv")
     cmdstanr::write_stan_json(stan_data,data_file)
     result <- system2(model$exe_file(),
-                      c("log_prob",paste0("constrained_params=",shQuote(parameter_file)),
-                        paste0("jacobian=",jacobian),"data",paste0("file=",shQuote(data_file)),
-                        "output",paste0("file=",shQuote(output_file)),"sig_figs=18"),
+                      c("log_prob",sprintf("constrained_params=%s", as.character(shQuote(parameter_file))),
+                        sprintf("jacobian=%s", as.character(jacobian)),"data",sprintf(
+                          "file=%s",
+                          as.character(shQuote(data_file))
+                        ),
+                        "output",sprintf("file=%s", as.character(shQuote(output_file))),"sig_figs=18"),
                       stdout=TRUE,stderr=TRUE)
-    expect_null(attr(result,"status"),info=paste(result,collapse="\n"))
+    expect_null(attr(result,"status"),info=as.character(glue::glue_collapse(
+      sprintf("%s", as.character(result)),
+      sep = "\n"
+    )))
     values[k,jacobian+1] <- read.csv(output_file,comment.char="#",check.names=FALSE)[[1]][1]
   }
   non_lkj <- sum(dnorm(pars$b,0,2,log=TRUE)) + dnorm(pars$Intercept,0,3,log=TRUE) +
@@ -90,7 +94,7 @@ test_that("a sampled Bayesian fit supports all posterior methods", {
   skip_if_not_installed("brms")
   skip_if_not_installed("cmdstanr")
   d <- simulate_dipmix(30, 3, seed=32)
-  f <- dip(y~time+(1|id),d,"id","time",probability="probability",
+  f <- dipme(y~time+(1|id),d,"id","time",probability="probability",
               chains=2, cores=2, iter=400, warmup=200, seed=10, refresh=0)
   expect_s3_class(f$fit,"brmsfit")
   expect_equal(VarCorr(f),brms::VarCorr(f$fit))
@@ -153,15 +157,50 @@ test_that("brms retains all measurements when processing methods share a visit",
   d <- expand.grid(method=factor(c("A","B")),time=0:2,id=1:20)
   d$y <- 1+.2*d$time+.3*(d$method=="B")+rnorm(20,sd=.7)[d$id]+rnorm(nrow(d),sd=.5)
   d$w <- 1+.1*d$time
-  specification <- dip(y~time+method+(1|id),d,"id","time","w",prepare=TRUE)
+  specification <- dipme(y~time+method+(1|id),d,"id","time","w",prepare=TRUE)
   expect_equal(specification$specification$stan_data$N,nrow(d))
   expect_equal(specification$specification$stan_data$N_1,20L)
   expect_equal(as.integer(specification$specification$stan_data$J_1),specification$weights$subject)
   expect_equal(length(specification$specification$stan_data$weights),nrow(d))
   expect_equal(specification$weights$subject_raw,rep(1,20))
   skip_if(Sys.getenv("DIPMIX_TEST_STAN")!="true")
-  fit <- dip(y~time+method+(1|id),d,"id","time","w",
+  fit <- dipme(y~time+method+(1|id),d,"id","time","w",
                  chains=2,cores=2,iter=400,warmup=200,seed=73,refresh=0)
   expect_equal(ncol(posterior_epred(fit)),nrow(d))
   expect_length(predict(fit),nrow(d))
+})
+
+test_that("portable priors require a parameter assignment and preserve the law", {
+  skip_if_not_installed("brms")
+  law <- dipmix_prior("laplace", mu = -0.25, scale = 0.5)
+  native <- as_dipmix_prior(law, class = "b", coef = "time")
+  expect_equal(native$prior, "double_exponential(-0.25, 0.5)")
+  expect_equal(native$coef, "time")
+  data <- simulate_dipmix(25, seed = 8)
+  prepared <- dipme(y ~ time + (1 | id), data, "id", "time",
+                  probability = "probability", prior = native, prepare = TRUE)
+  expect_match(prepared$specification$code,
+    "double_exponential_lpdf\\(b\\[1\\] \\| -0.25, 0.5\\)", perl = TRUE)
+  expect_error(dipme(y ~ time + (1 | id), data, "id", "time",
+    probability = "probability", prior = law, prepare = TRUE), "as_dipmix_prior")
+  expect_error(as_dipmix_prior(dipmix_prior(mu = 1:2), class = "b"), "scalar")
+  law$df <- 2
+  expect_error(as_dipmix_prior(law, class = "b"), "unused")
+  expect_error(dipmix_prior(mu = 1i), "finite numbers")
+})
+
+test_that("portable priors print their coefficient values in constructor order", {
+  law <- dipmix_prior("student_t", df = 7, mu = c(0, 1), scale = c(1, 0.5))
+  expect_identical(capture.output(print(law)),
+    "prior_student_t(df = 7, mu = c(0, 1), scale = c(1.0, 0.5))")
+})
+
+test_that("the prepared model exposes saved and default brms priors", {
+  skip_if_not_installed("brms")
+  d <- simulate_dipmix(n = 14, visits = 3, seed = 24)
+  spec <- dipme(y ~ time + (1 | id), d, "id", "time",
+              probability = "probability", backend = "brms", prepare = TRUE)
+  expect_identical(spec$priors, spec$specification$brms$prior)
+  expect_gt(nrow(default_prior(spec)), 0L)
+  expect_identical(default_prior(spec), brms::default_prior(spec))
 })
