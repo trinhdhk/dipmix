@@ -66,7 +66,7 @@ set.seed(80)
 d <- data.frame(id = rep(1:60, each = 4), time = rep(0:3, 60), probability = .8)
 b <- rnorm(60, sd = .4)
 d$y <- rnbinom(nrow(d), mu = exp(.3 + .15*d$time + b[d$id]), size = 3)
-fit <- dip(y ~ time + (1 | id), d, "id", "time",
+fit <- dipme(y ~ time + (1 | id), d, "id", "time",
                probability = "probability", family = dipmix_family("negbinomial"),
                backend = "TMB")
 summary(fit)$model$fixed
@@ -76,7 +76,7 @@ head(predict(fit, interval = "confidence"))
 The same named family is available through brms:
 
 ```{r counts-brms, eval=FALSE}
-fit_bayes <- dip(y ~ time + (1 | id), d, "id", "time",
+fit_bayes <- dipme(y ~ time + (1 | id), d, "id", "time",
                      probability = "probability", family = brms::negbinomial(),
                      backend = "brms", chains = 4, cores = 4, seed = 80)
 posterior_epred(fit_bayes, data.frame(time = 0:3))
@@ -87,7 +87,7 @@ For a positive continuous response, change the data and choose the Gamma family:
 ```{r gamma}
 d$y <- rgamma(nrow(d), shape = 4,
               scale = exp(.3 + .15*d$time + b[d$id])/4)
-gamma_fit <- dip(y ~ time + (1 | id), d, "id", "time",
+gamma_fit <- dipme(y ~ time + (1 | id), d, "id", "time",
                      probability = "probability", family = dipmix_family("Gamma"),
                      backend = "TMB")
 head(predict(gamma_fit))
@@ -106,7 +106,7 @@ Both methods accept `trials = "n"`; ordinary formulas can also use
 ```{r binomial}
 d$n <- 5L
 d$y <- rbinom(nrow(d), d$n, plogis(-.2 + .2*d$time + b[d$id]))
-binomial_fit <- dip(y | trials(n) ~ time + (1 | id), d, "id", "time",
+binomial_fit <- dipme(y | trials(n) ~ time + (1 | id), d, "id", "time",
                         probability = "probability", family = binomial(),
                         backend = "TMB")
 grid <- data.frame(time = 0:3, n = 10L)
@@ -147,7 +147,7 @@ unordered factors are accepted for categorical outcomes. Category-specific
 predictions retain an observation by category shape.
 
 ```{r categories, eval=FALSE}
-fit_categories <- dip(y ~ time + (1 | id), d_categories, "id", "time",
+fit_categories <- dipme(y ~ time + (1 | id), d_categories, "id", "time",
                           probability = "probability", family = brms::categorical())
 probabilities <- predict(fit_categories, data.frame(time = 0:3))
 # With intervals the third dimension contains fit, lower and upper.

@@ -76,7 +76,7 @@ mix(object, ...)
 a two-sided formula or a univariate brms formula. A combined model cannot
 be fitted again with mix.}
 
-\item{...}{Named fitting arguments to \code{\link[=dip]{dip()}}. Formula calls save these in
+\item{...}{Named fitting arguments to \code{\link[=dipme]{dipme()}}. Formula calls save these in
 a template. Model-object calls override saved fitting settings; the formula,
 response family, backend and priors are retained.}
 
@@ -101,7 +101,7 @@ measurements have different trial counts, supply a trial column explicitly.}
 
 \item{id, time}{Subject and time column names for a formula call.}
 
-\item{backend, family, prior, stan_backend, draw_hessian, nsim, simulation_seed, include_ranef}{Model and draw settings for a formula call; see \code{\link[=dip]{dip()}}.}
+\item{backend, family, prior, stan_backend, draw_hessian, nsim, simulation_seed, include_ranef}{Model and draw settings for a formula call; see \code{\link[=dipme]{dipme()}}.}
 }
 \value{
 A dipmix_combined object. Its fits element contains every bootstrap
@@ -126,7 +126,7 @@ reported estimates and predicted curves. The bootstrap fits supply
 the corrected covariance is \out{$$T=W+(1+1/m)B.$$}
 }
 \details{
-When \code{object} is an empty-data template from \code{\link[=dip]{dip()}}, no main fit is used.
+When \code{object} is an empty-data template from \code{\link[=dipme]{dipme()}}, no main fit is used.
 Each bootstrap dataset is fitted using the saved model. Point estimates are
 the mean fitted parameter estimates, and between-repeat variation is centred
 on that mean: \out{$$\bar Q=m^{-1}\sum_k Q_k,\qquad
@@ -164,7 +164,7 @@ Failed repeats stop the calculation and identify the dataset; none are omitted.
 \examples{
 d <- simulate_dipmix(40, 4, seed = 12)
 d$weight <- 1 / d$probability
-main <- dip(y ~ time + (1 | id), d, "id", "time",
+main <- dipme(y ~ time + (1 | id), d, "id", "time",
                 weights = "weight", backend = "TMB")
 first <- second <- d
 first$weight <- d$weight * exp(0.02 * d$time)
@@ -172,7 +172,7 @@ second$weight <- d$weight * exp(-0.02 * d$time)
 pooled <- mix(main, list(first, second))
 summary(pooled)
 pooled$variance
-template <- dip(y ~ time + (1 | id), data.frame(), "id", "time",
+template <- dipme(y ~ time + (1 | id), data.frame(), "id", "time",
                 weights = "weight", backend = "TMB")
 from_template <- mix(template, list(first, second))
 from_formula <- mix(y ~ time + (1 | id), list(first, second),

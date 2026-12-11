@@ -35,7 +35,7 @@ simulation error, rather than improving the likelihood approximation itself.
 ```{r fit-and-draw}
 d <- simulate_dipmix(60, 4, seed = 23)
 d$sex <- factor(ifelse(d$id %% 2, "F", "M"))
-fit <- dip(y ~ time * sex + (1 + time | id), d, "id", "time",
+fit <- dipme(y ~ time * sex + (1 + time | id), d, "id", "time",
                probability = "probability", backend = "TMB")
 draws <- tmb_draws(fit, nsim = 2000, seed = 91)
 head(draws[, c("(Intercept)", "time")])

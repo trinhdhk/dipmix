@@ -41,7 +41,7 @@ normal draws, without compiling or fitting a Stan model.
 d <- simulate_dipmix(60, 4, seed = 23)
 d$treatment <- factor(ifelse(d$id %% 2, "active", "control"))
 d$y <- d$y + .3 * (d$treatment == "active") * d$time
-fit <- dip(y ~ time * treatment + (1 + time | id),
+fit <- dipme(y ~ time * treatment + (1 + time | id),
   data = d, id = "id", time = "time", probability = "probability",
   backend = "TMB")
 ```

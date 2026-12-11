@@ -23,7 +23,7 @@ made by more than one processing method at the same time.
 ```{r fit}
 d <- simulate_dipmix(40, 4, seed = 14)
 d$weight <- 1 / d$probability
-fit <- dip(y ~ time + (1 | id), d, id = "id", time = "time",
+fit <- dipme(y ~ time + (1 | id), d, id = "id", time = "time",
            weights = "weight", backend = "TMB")
 head(weight_data(fit))
 ```
@@ -104,7 +104,7 @@ second_method <- methods_data[seq_len(6), ]
 second_method$method <- "B"
 second_method$weight <- 1.2 * second_method$weight
 methods_data <- rbind(methods_data, second_method)
-methods_fit <- dip(y ~ time + (1 | id), methods_data, "id", "time",
+methods_fit <- dipme(y ~ time + (1 | id), methods_data, "id", "time",
                    weights = "weight", backend = "TMB")
 repeat_a <- repeat_b <- methods_data
 repeat_a$weight <- repeat_a$weight * ifelse(repeat_a$method == "A", 1.03, .97)

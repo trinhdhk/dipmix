@@ -17,7 +17,7 @@
 #' @param probability Name of a column or vector of probabilities in $(0,1]$.
 #' @param numerator Optional stabilising probabilities in $(0,1]$; defaults to 1.
 #' @param normalise Whether to divide both weight vectors by the mean subject
-#'   weight. [dip()] uses TRUE for both brms and TMB.
+#'   weight. [dipme()] uses TRUE for both brms and TMB.
 #' @return A list with ordered data, subject labels, raw and fitting weights,
 #'   the divisor actually used (`normalisation`), the raw mean subject weight
 #'   (`mean_subject_weight`), original row order and effective sample sizes.

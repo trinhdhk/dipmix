@@ -36,9 +36,9 @@
 #'   (origin of the adapted algebra, rather than the sampling procedure here).
 #' @examples
 #' d <- simulate_dipmix(40, 4, seed = 12)
-#' a <- dip(y ~ time + (1 | id), d, "id", "time", weights = rep(1, nrow(d)), backend = "TMB")
+#' a <- dipme(y ~ time + (1 | id), d, "id", "time", weights = rep(1, nrow(d)), backend = "TMB")
 #' d$y <- d$y + 0.1
-#' b <- dip(y ~ time + (1 | id), d, "id", "time", weights = rep(1, nrow(d)), backend = "TMB")
+#' b <- dipme(y ~ time + (1 | id), d, "id", "time", weights = rep(1, nrow(d)), backend = "TMB")
 #' pooled <- combine(a, b)
 #' summary(pooled)
 #' predict(pooled, data.frame(time = 0:3), interval = "confidence")

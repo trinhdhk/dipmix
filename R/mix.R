@@ -7,7 +7,7 @@
 #' \out{$B=(m-1)^{-1}\sum_k(Q_k-Q_0)(Q_k-Q_0)^\mathsf{T}$};
 #' the corrected covariance is \out{$$T=W+(1+1/m)B.$$}
 #'
-#' When `object` is an empty-data template from [dip()], no main fit is used.
+#' When `object` is an empty-data template from [dipme()], no main fit is used.
 #' Each bootstrap dataset is fitted using the saved model. Point estimates are
 #' the mean fitted parameter estimates, and between-repeat variation is centred
 #' on that mean: \out{$$\bar Q=m^{-1}\sum_k Q_k,\qquad
@@ -57,8 +57,8 @@
 #' @param variables Parameters to retain in [combine()].
 #' @param id,time Subject and time column names for a formula call.
 #' @param backend,family,prior,stan_backend,draw_hessian,nsim,simulation_seed,include_ranef
-#'   Model and draw settings for a formula call; see [dip()].
-#' @param ... Named fitting arguments to [dip()]. Formula calls save these in
+#'   Model and draw settings for a formula call; see [dipme()].
+#' @param ... Named fitting arguments to [dipme()]. Formula calls save these in
 #'   a template. Model-object calls override saved fitting settings; the formula,
 #'   response family, backend and priors are retained.
 #' @return A dipmix_combined object. Its fits element contains every bootstrap
@@ -76,7 +76,7 @@
 #' @examples
 #' d <- simulate_dipmix(40, 4, seed = 12)
 #' d$weight <- 1 / d$probability
-#' main <- dip(y ~ time + (1 | id), d, "id", "time",
+#' main <- dipme(y ~ time + (1 | id), d, "id", "time",
 #'                 weights = "weight", backend = "TMB")
 #' first <- second <- d
 #' first$weight <- d$weight * exp(0.02 * d$time)
@@ -84,7 +84,7 @@
 #' pooled <- mix(main, list(first, second))
 #' summary(pooled)
 #' pooled$variance
-#' template <- dip(y ~ time + (1 | id), data.frame(), "id", "time",
+#' template <- dipme(y ~ time + (1 | id), data.frame(), "id", "time",
 #'                 weights = "weight", backend = "TMB")
 #' from_template <- mix(template, list(first, second))
 #' from_formula <- mix(y ~ time + (1 | id), list(first, second),
@@ -165,7 +165,7 @@ mix.dipmix <- function(object, data, weights = NULL, subject_weights = NULL,
                         prior = setup$prior, stan_backend = setup$stan_backend,
                         trials = trial_arguments[[k]]), columns, repeat_settings)
     fits[[k]] <- tryCatch({
-      fitted <- do.call(dip, arguments)
+      fitted <- do.call(dipme, arguments)
       # Check each fitted covariance before moving to the next dataset, so a
       # failed Hessian or too few posterior samples identifies the repeat.
       moments <- fit_pooling_moments(fitted, variables)
@@ -311,7 +311,7 @@ mix.formula <- function(object, data, id, time, weights = NULL, subject_weights 
     nsim = 4000, simulation_seed = NULL, include_ranef = FALSE, ...) {
   # Use the same empty-data path as a saved template, so formula calls and
   # template calls retain identical weighting, prior and fitting choices.
-  template <- dip(object, data.frame(), id = id, time = time, weights = weights,
+  template <- dipme(object, data.frame(), id = id, time = time, weights = weights,
     subject_weights = subject_weights, probability = probability, numerator = numerator,
     trials = trials, backend = backend, family = family, prior = prior,
     stan_backend = stan_backend, draw_hessian = draw_hessian, nsim = nsim,

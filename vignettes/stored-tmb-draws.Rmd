@@ -29,7 +29,7 @@ transformations. No Stan model is compiled or fitted.
 ```{r fit, eval=available}
 d <- simulate_dipmix(50, 4, seed = 23)
 d$treatment <- factor(ifelse(d$id %% 2, "active", "control"))
-fit <- dip(y ~ time * treatment + (1 + time | id),
+fit <- dipme(y ~ time * treatment + (1 + time | id),
   data = d, id = "id", time = "time", probability = "probability",
   backend = "TMB", draw_hessian = TRUE, nsim = 2000, simulation_seed = 91)
 dim(fit$samples$draws)

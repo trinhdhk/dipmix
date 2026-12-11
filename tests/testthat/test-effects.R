@@ -1,6 +1,6 @@
 test_that("TMB effect summaries have familiar columns and correct intervals", {
   d <- simulate_dipmix(90, 4, association = 0, seed = 45)
-  fit <- dip(y ~ time + (1 + time | id), d, "id", "time",
+  fit <- dipme(y ~ time + (1 + time | id), d, "id", "time",
                 weights = rep(1, nrow(d)), backend = "TMB")
   fixed <- fixef(fit)
   expect_equal(colnames(fixed), c("Estimate", "Est.Error", "Q2.5", "Q97.5"))
@@ -59,7 +59,7 @@ test_that("unit-weight subject modes and their errors agree with glmmTMB", {
   if (!suppressWarnings(requireNamespace("glmmTMB", quietly = TRUE)))
     skip("glmmTMB is not installed")
   d <- simulate_dipmix(90, 4, association = 0, seed = 45)
-  fit <- dip(y ~ time + (1 + time | id), d, "id", "time",
+  fit <- dipme(y ~ time + (1 + time | id), d, "id", "time",
                 weights = rep(1, nrow(d)), backend = "TMB")
   reference <- glmmTMB::glmmTMB(y ~ time + (1 + time | id), d)
   effects <- glmmTMB::ranef(reference)$cond$id
@@ -76,10 +76,10 @@ test_that("unit-weight subject modes and their errors agree with glmmTMB", {
 
 test_that("combined effects retain main estimates and use corrected errors", {
   d <- simulate_dipmix(50, 4, seed = 271)
-  a <- dip(y ~ time + (1 + time | id), d, "id", "time",
+  a <- dipme(y ~ time + (1 + time | id), d, "id", "time",
               weights = rep(1, nrow(d)), backend = "TMB")
   d$y <- 1.2*d$y
-  b <- dip(y ~ time + (1 + time | id), d, "id", "time",
+  b <- dipme(y ~ time + (1 + time | id), d, "id", "time",
               weights = rep(1, nrow(d)), backend = "TMB")
   pooled <- combine(a, b, reference = a, variables = "time")
   fixed <- fixef(pooled)

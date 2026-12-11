@@ -1,7 +1,7 @@
 #' Represent fitted draws using posterior formats
 #'
 #' Bayesian fits use their MCMC samples. TMB fits require stored normal draws,
-#' obtained with `dip(..., draw_hessian = TRUE)` or [draw_hessian()]. These draws
+#' obtained with `dipme(..., draw_hessian = TRUE)` or [draw_hessian()]. These draws
 #' approximate the weighted likelihood; they are not MCMC samples. Approximation
 #' information is retained as an attribute. Numerical MCMC diagnostics calculated
 #' on these draws cannot assess convergence of a fitted TMB model.

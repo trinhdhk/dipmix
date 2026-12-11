@@ -1,6 +1,6 @@
 test_that("TMB normal draws recover the inverse Hessian and preserve seeded state", {
   d <- simulate_dipmix(60,4,seed=23)
-  f <- dip(y~time+(1+time|id),d,"id","time",probability="probability",backend="TMB")
+  f <- dipme(y~time+(1+time|id),d,"id","time",probability="probability",backend="TMB")
   set.seed(82)
   previous <- .Random.seed
   draws <- tmb_draws(f, nsim=40000, seed=91)
@@ -39,9 +39,9 @@ test_that("TMB normal draws recover the inverse Hessian and preserve seeded stat
 
 test_that("combined normal draws use all corrected parameter moments", {
   d <- simulate_dipmix(50,4,seed=271)
-  a <- dip(y~time+(1|id),d,"id","time",weights=rep(1,nrow(d)),backend="TMB")
+  a <- dipme(y~time+(1|id),d,"id","time",weights=rep(1,nrow(d)),backend="TMB")
   d$y <- 1.15*d$y
-  b <- dip(y~time+(1|id),d,"id","time",weights=rep(1,nrow(d)),backend="TMB")
+  b <- dipme(y~time+(1|id),d,"id","time",weights=rep(1,nrow(d)),backend="TMB")
   subset <- combine(a,b,reference=a,variables="time")
   complete <- combine(a,b,reference=a)
   draws <- tmb_draws(subset,nsim=20,seed=91)
@@ -78,7 +78,7 @@ test_that("TMB normal draws supply exact matching brms predictions and effects",
   skip_if_not_installed("rstan")
   d <- simulate_dipmix(60,4,seed=23)
   d$sex <- factor(ifelse(d$id%%2,"F","M"))
-  f <- dip(y~time*sex+(1+time|id),d,"id","time",probability="probability",backend="TMB")
+  f <- dipme(y~time*sex+(1+time|id),d,"id","time",probability="probability",backend="TMB")
   draws <- tmb_draws(f,nsim=1000,seed=91)
   before <- .Random.seed
   adapter <- as_brmsfit(f,draws=draws,seed=92)
@@ -160,7 +160,7 @@ test_that("conversion retains transformed predictors and formulas without an int
   d <- simulate_dipmix(60,4,seed=23)
   for (formula in list(y~1+(1|id),y~0+time+(1|id),
                        y~splines::ns(time,df=2)+(1+time|id))) {
-    fit <- dip(formula,d,"id","time",probability="probability",backend="TMB")
+    fit <- dipme(formula,d,"id","time",probability="probability",backend="TMB")
     draws <- tmb_draws(fit,nsim=50,seed=91)
     adapter <- as_brmsfit(fit,draws=draws,seed=92)
     expected <- draws[,seq_len(ncol(fit$design$X)),drop=FALSE] %*% t(fit$design$X)

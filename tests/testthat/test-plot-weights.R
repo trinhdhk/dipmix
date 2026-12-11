@@ -2,7 +2,7 @@ test_that("observation weights retain every measurement and selected subjects", 
   d <- simulate_dipmix(35, 4, seed = 31)
   d$w <- 1 / d$probability
   d$subject_w <- 2 + d$id/100
-  f <- dip(y ~ time + (1 | id), d, "id", "time", weights = "w",
+  f <- dipme(y ~ time + (1 | id), d, "id", "time", weights = "w",
            subject_weights = "subject_w", backend = "TMB")
   tab <- weight_data(f)
   expect_equal(nrow(tab), nrow(d))
@@ -33,7 +33,7 @@ test_that("observation weights retain every measurement and selected subjects", 
 test_that("combined weight intervals use paired measurement weights and finite-repeat correction", {
   d <- simulate_dipmix(40, 4, seed = 21)
   d$w <- 1 / d$probability
-  main <- dip(y ~ time + (1 | id), d, "id", "time", weights = "w", backend = "TMB")
+  main <- dipme(y ~ time + (1 | id), d, "id", "time", weights = "w", backend = "TMB")
   a <- b <- d
   a$w <- d$w * (1 + .04*d$time)
   b$w <- d$w * (1 - .03*d$time)
@@ -90,7 +90,7 @@ test_that("repeated time points are aligned using their processing method", {
   d$method <- "A"; d$w <- 1 / d$probability
   duplicate <- d[seq_len(10), ]; duplicate$method <- "B"; duplicate$w <- 1.3*duplicate$w
   d <- rbind(d, duplicate)
-  main <- dip(y ~ time + (1 | id), d, "id", "time", weights = "w", backend = "TMB")
+  main <- dipme(y ~ time + (1 | id), d, "id", "time", weights = "w", backend = "TMB")
   a <- b <- d
   a$w <- a$w * ifelse(a$method == "A", 1.1, .8)
   b$w <- b$w * ifelse(b$method == "A", .9, 1.2)

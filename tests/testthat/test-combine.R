@@ -23,9 +23,9 @@ test_that("Rubin covariance and small-sample degrees of freedom match independen
 
 test_that("TMB combined estimates, predictions and plots use corrected variances", {
   d <- simulate_dipmix(50,4,seed=271)
-  a <- dip(y~time+(1|id),d,"id","time",weights=rep(1,nrow(d)),backend="TMB")
+  a <- dipme(y~time+(1|id),d,"id","time",weights=rep(1,nrow(d)),backend="TMB")
   d$y <- d$y + .4 + .15*d$time
-  b <- dip(y~time+(1|id),d,"id","time",weights=rep(1,nrow(d)),backend="TMB")
+  b <- dipme(y~time+(1|id),d,"id","time",weights=rep(1,nrow(d)),backend="TMB")
   fit <- combine(a,b)
   expect_s3_class(fit,"dipmix_combined")
   expect_equal(coef(fit)[1:2], setNames((a$fit$coefficients[1:2]+b$fit$coefficients[1:2])/2,c("(Intercept)","time")))
@@ -94,7 +94,7 @@ test_that("positive and bounded TMB predictions pool on valid scales", {
   d <- data.frame(id=rep(1:60,each=4),time=rep(0:3,60))
   effect <- rnorm(60,sd=.5)
   d$y <- rpois(nrow(d),exp(.2+.1*d$time+effect[d$id]))
-  a <- dip(y~time+(1|id),d,"id","time",weights=rep(1,nrow(d)),backend="TMB",family=poisson())
+  a <- dipme(y~time+(1|id),d,"id","time",weights=rep(1,nrow(d)),backend="TMB",family=poisson())
   b <- a; b$fit$coefficients[1] <- b$fit$coefficients[1]+.6
   fit <- combine(a,b)
   nd <- data.frame(time=0:3)
@@ -104,7 +104,7 @@ test_that("positive and bounded TMB predictions pool on valid scales", {
   expect_equal(as.numeric(predict(fit,nd,type="link")),log(pr[,"fit"]))
   d$y <- rbinom(nrow(d),5,plogis(-.3+.2*d$time+effect[d$id]))
   d$n <- 5
-  a <- dip(y~time+(1|id),d,"id","time",weights=rep(1,nrow(d)),backend="TMB",family=binomial(),trials="n")
+  a <- dipme(y~time+(1|id),d,"id","time",weights=rep(1,nrow(d)),backend="TMB",family=binomial(),trials="n")
   b <- a; b$fit$coefficients[1] <- b$fit$coefficients[1]+.8
   nd$n <- c(2,4,6,8)
   pr <- predict(combine(a,b),nd,interval="confidence")

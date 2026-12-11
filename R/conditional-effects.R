@@ -42,7 +42,7 @@ as_brmsfit <- function(object, nsim = 4000, seed = NULL, include_ranef = FALSE, 
   first <- if (inherits(object, "dipmix_combined")) {
     if (is.null(object$reference)) object$fits[[1L]] else object$reference
   } else object
-  with_dipmix_seed(seed, {
+  with_seed(seed, {
     if (is.null(draws)) draws <- tmb_draws(object, nsim, include_ranef = include_ranef)
     expected <- c(tmb_parameter_names(first), if (include_ranef) tmb_subject_draw_names(first))
     if (!is.matrix(draws) || !is.numeric(draws) || nrow(draws) < 2L ||
@@ -114,7 +114,7 @@ as_brmsfit <- function(object, nsim = 4000, seed = NULL, include_ranef = FALSE, 
 #' @examples
 #' if (requireNamespace("brms", quietly = TRUE) && requireNamespace("rstan", quietly = TRUE)) {
 #'   d <- simulate_dipmix(40, 4, seed = 12)
-#'   fit <- dip(y ~ time + (1 | id), d, "id", "time",
+#'   fit <- dipme(y ~ time + (1 | id), d, "id", "time",
 #'                 weights = rep(1, nrow(d)), backend = "TMB")
 #'   effects <- conditional_effects(fit, effects = "time", nsim = 500, seed = 42)
 #'   effects$time
@@ -130,7 +130,7 @@ conditional_effects <- function(x, ...) {
 #' @export
 conditional_effects.dipmix <- function(x, ..., nsim = 4000, seed = NULL, re_formula = NA) {
   if (!requireNamespace("brms", quietly = TRUE)) stop("Install brms to calculate conditional effects.")
-  with_dipmix_seed(seed, {
+  with_seed(seed, {
     if (x$backend == "brms") {
       if (inherits(x, "dipmix_combined"))
         stop("For combined Bayesian fits, use conditional_plot with a prediction grid.")

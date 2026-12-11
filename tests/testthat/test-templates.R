@@ -1,6 +1,6 @@
 test_that("empty data save a model without calculating observation quantities", {
   formula <- y ~ time + (1 | id)
-  template <- dip(formula, data.frame(), "id", "time", weights = "w",
+  template <- dipme(formula, data.frame(), "id", "time", weights = "w",
     backend = "TMB", control = list(iter.max = 1200), draw_hessian = TRUE,
     nsim = 100, simulation_seed = 29, include_ranef = TRUE)
   expect_s3_class(template, "dipmix_template")
@@ -18,17 +18,17 @@ test_that("empty data save a model without calculating observation quantities", 
   expect_output(print(template), "bootstrap mean")
   expect_error(summary(template), "Fit the template")
   expect_error(predict(template), "Fit the template")
-  expect_s3_class(dip(formula, data.frame(time = numeric()), "id", "time",
+  expect_s3_class(dipme(formula, data.frame(time = numeric()), "id", "time",
     backend = "TMB", prepare = TRUE), "dipmix_template")
-  expect_error(dip(formula, data.frame(), "id", "time", weights = 1:3), "column name")
-  expect_error(dip(formula, data.frame(), "id", "time", trials = 5), "column name")
-  expect_error(dip(formula, data.frame(), c("id", "other"), "time"), "single column")
-  expect_error(dip(~time, data.frame(), "id", "time"), "two-sided")
-  expect_error(dip(formula, data.frame(), "id", "time", weights="w", probability="p"), "not both")
-  expect_error(dip(formula, data.frame(), "id", "time", numerator="r"), "requires probability")
-  expect_error(dip(formula, data.frame(), "id", "time", backend="TMB", prior=1), "does not use prior")
-  expect_error(dip(formula, data.frame(), "id", "time", backend="TMB", iter=20), "only control")
-  expect_error(dip(y|trials(n)~time+(1|id),data.frame(),"id","time",trials="n"), "not both")
+  expect_error(dipme(formula, data.frame(), "id", "time", weights = 1:3), "column name")
+  expect_error(dipme(formula, data.frame(), "id", "time", trials = 5), "column name")
+  expect_error(dipme(formula, data.frame(), c("id", "other"), "time"), "single column")
+  expect_error(dipme(~time, data.frame(), "id", "time"), "two-sided")
+  expect_error(dipme(formula, data.frame(), "id", "time", weights="w", probability="p"), "not both")
+  expect_error(dipme(formula, data.frame(), "id", "time", numerator="r"), "requires probability")
+  expect_error(dipme(formula, data.frame(), "id", "time", backend="TMB", prior=1), "does not use prior")
+  expect_error(dipme(formula, data.frame(), "id", "time", backend="TMB", iter=20), "only control")
+  expect_error(dipme(y|trials(n)~time+(1|id),data.frame(),"id","time",trials="n"), "not both")
 })
 
 test_that("templates and formulas pool estimates about the bootstrap mean", {
@@ -42,11 +42,11 @@ test_that("templates and formulas pool estimates about the bootstrap mean", {
   })
   names(datasets) <- c("first", "second", "third")
   formula <- y ~ time + (1 | id)
-  template <- dip(formula, data.frame(), "id", "time", weights="w", backend="TMB",
+  template <- dipme(formula, data.frame(), "id", "time", weights="w", backend="TMB",
                    control=list(iter.max=1100,eval.max=1600))
   result <- mix(template, datasets)
   expected <- combine(lapply(datasets, function(data)
-    dip(formula, data, "id", "time", weights="w",backend="TMB",
+    dipme(formula, data, "id", "time", weights="w",backend="TMB",
       control=list(iter.max=1100,eval.max=1600))))
   direct <- mix(formula, datasets, id="id", time="time", weights="w",backend="TMB",
                   control=list(iter.max=1100,eval.max=1600))
@@ -99,7 +99,7 @@ test_that("templates and formulas pool estimates about the bootstrap mean", {
     expect_equal(nrow(conditional_contrast(result,list(time=2),list(time=0))),1L)
   }
   # A template can leave weight columns undecided until the data are supplied.
-  unweighted_template <- dip(formula,data.frame(),"id","time",backend="TMB",
+  unweighted_template <- dipme(formula,data.frame(),"id","time",backend="TMB",
                             control=list(iter.max=1100,eval.max=1600))
   expect_equal(mix(unweighted_template,datasets,weights="w")$pool,result$pool)
   expect_error(mix(unweighted_template,datasets),"Supply weights")
@@ -112,7 +112,7 @@ test_that("binomial templates retain trial columns and response additions", {
   set.seed(91); subject <- rnorm(60,sd=.7)
   d$y <- rbinom(nrow(d),d$n,plogis(-.4+.2*d$time+subject[d$id]))
   datasets <- list(d,d)
-  template <- dip(y~time+(1|id),data.frame(),"id","time",probability="probability",
+  template <- dipme(y~time+(1|id),data.frame(),"id","time",probability="probability",
                   family="binomial",trials="n",backend="TMB")
   fit <- mix(template,datasets)
   direct <- mix(y~time+(1|id),datasets,id="id",time="time",probability="probability",
@@ -130,7 +130,7 @@ test_that("Bayesian templates retain supplied priors and need no main posterior"
   skip_if_not_installed("brms")
   prior <- brms::set_prior("normal(0, 3)", class="b")
   formula <- brms::bf(y~time+(1|id),sigma~time)
-  template <- dip(formula,data.frame(),"id","time",weights="w",backend="brms",
+  template <- dipme(formula,data.frame(),"id","time",weights="w",backend="brms",
     prior=prior,stan_backend="rstan",iter=800,seed=11)
   expect_identical(dipmix:::bootstrap_setup(template)$prior,prior)
   captured <- list()
@@ -138,7 +138,7 @@ test_that("Bayesian templates retain supplied priors and need no main posterior"
   # exact, without Monte Carlo error from fitting a new Stan model.
   testthat::local_mocked_bindings(
     posterior_draws.dipmix=function(object,...) object$fit$draws,
-    dip=function(formula,data,id,time,backend,family,prior,stan_backend,trials,weights,
+    dipme=function(formula,data,id,time,backend,family,prior,stan_backend,trials,weights,
                    subject_weights,probability,numerator,...) {
       args <- list(...)
       captured[[length(captured)+1L]] <<- c(list(prior=prior),args)

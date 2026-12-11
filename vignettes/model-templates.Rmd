@@ -14,13 +14,13 @@ library(dipmix)
 
 ## Save a model before fitting
 
-An empty data frame tells `dip()` to save an unfitted model template. The
+An empty data frame tells `dipme()` to save an unfitted model template. The
 template contains the formula, subject and time column names, observation
 family, weight and trial column choices, priors and fitting settings. There are
 no observations from which to calculate weights or parameter estimates.
 
 ```{r template}
-template <- dip(y ~ time + (1 | id), data.frame(), "id", "time",
+template <- dipme(y ~ time + (1 | id), data.frame(), "id", "time",
   weights = "weight", backend = "TMB",
   control = list(iter.max = 1200, eval.max = 1800))
 template
@@ -142,7 +142,7 @@ draw from the corrected parameter covariance. `posterior_epred()` and
 ## Families, trials and Bayesian priors
 
 The formula form accepts the same observation family and link choices as
-`dip()`. Binomial counts can be supplied through a trial column or a response
+`dipme()`. Binomial counts can be supplied through a trial column or a response
 addition, for example `y | trials(n) ~ time + (1 | id)`. The column must be
 present in every bootstrap dataset. For a template, trial counts must be a
 column name; there are no existing visits from which to match a numeric vector.

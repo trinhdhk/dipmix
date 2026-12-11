@@ -34,12 +34,12 @@ UMSARS and MRI, nor as evidence of unbiased estimation.
 ## Check selection and fit
 
 ```{r compare}
-weighted <- dip(y ~ time + (1 + time | id), d, "id", "time",
+weighted <- dipme(y ~ time + (1 + time | id), d, "id", "time",
                     probability = "probability", backend = "TMB")
-naive <- dip(y ~ time + (1 + time | id), d, "id", "time",
+naive <- dipme(y ~ time + (1 + time | id), d, "id", "time",
                  weights = rep(1, nrow(d)), backend = "TMB")
 # A subject weight of one leaves only the observation powers.
-single <- dip(y ~ time + (1 + time | id), d, "id", "time",
+single <- dipme(y ~ time + (1 + time | id), d, "id", "time",
                   probability = "probability", subject_weights = rep(1, nrow(d)),
                   backend = "TMB")
 rbind(unweighted = summary(naive)$model$fixed[, "Estimate"],
@@ -96,7 +96,7 @@ for (b in seq_len(B)) {
   yb <- do.call(rbind, outcome_parts)
   selection <- fit_selection_model(cb)
   yb$probability <- predict_selection(selection, yb)
-  fitted <- dip(y ~ time + (1 + time | id), yb, "id", "time",
+  fitted <- dipme(y ~ time + (1 + time | id), yb, "id", "time",
                    probability = "probability", backend = "TMB")
   estimates[b, ] <- summary(fitted)$model$fixed[, "Estimate"]
 }

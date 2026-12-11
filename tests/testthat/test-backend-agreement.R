@@ -25,14 +25,14 @@ test_that("TMB estimates agree with brms within an absolute tolerance of 0.05", 
     # above one, so omitting the common normalisation must not pass this test.
     d$weight <- 1.1 + .4*(d$id %% 2) + .07*d$time
     formula <- y ~ time + (1 + time | id)
-    tmb <- dip(formula, d, "id", "time", weights = "weight",
+    tmb <- dipme(formula, d, "id", "time", weights = "weight",
                    backend = "TMB", family = dipmix_family(family))
     prior <- brms::prior(normal(0, 10), class = "b") +
       brms::prior(normal(0, 10), class = "Intercept") +
       brms::prior(student_t(3, 0, 5), class = "sd") +
       brms::prior(lkj(1), class = "cor")
     if (family == "gaussian") prior <- prior + brms::prior(student_t(3, 0, 5), class = "sigma")
-    stan <- dip(formula, d, "id", "time", weights = "weight",
+    stan <- dipme(formula, d, "id", "time", weights = "weight",
                     backend = "brms", family = dipmix_family(family), prior = prior,
                     chains = 4, cores = 4, iter = 2000, warmup = 1000,
                     seed = if (family == "gaussian") 1731 else 1732, refresh = 0,

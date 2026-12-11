@@ -31,7 +31,7 @@ constant within subjects. Defaults to the earliest measurement weight.}
 \item{numerator}{Optional stabilising probabilities in $(0,1]$; defaults to 1.}
 
 \item{normalise}{Whether to divide both weight vectors by the mean subject
-weight. \code{\link[=dip]{dip()}} uses TRUE for both brms and TMB.}
+weight. \code{\link[=dipme]{dipme()}} uses TRUE for both brms and TMB.}
 }
 \value{
 A list with ordered data, subject labels, raw and fitting weights,

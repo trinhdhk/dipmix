@@ -43,7 +43,7 @@ returned by \code{predict()} or the summarised extractors.
 }
 \examples{
 d <- simulate_dipmix(40, 4, seed = 12)
-fit <- dip(y ~ time + (1 | id), d, "id", "time",
+fit <- dipme(y ~ time + (1 | id), d, "id", "time",
               weights = rep(1, nrow(d)), backend = "TMB")
 draws <- tmb_draws(fit, nsim = 1000, seed = 42)
 colMeans(draws)

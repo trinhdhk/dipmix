@@ -119,7 +119,7 @@ conditional_contrast.dipmix <- function(x, groupA, groupB, conditions = NULL,
     if (!length(trials) %in% c(1L, n)) stop("trials must be scalar or have one value per condition.")
     trials <- rep(rep(trials, length.out = n), 2L)
   }
-  result <- with_dipmix_seed(seed, {
+  result <- with_seed(seed, {
     if (combined_bayes) {
       # Subtract before pooling. Pooling A and B separately loses their within-
       # fit covariance, which can be the largest contribution to precision.

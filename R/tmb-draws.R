@@ -27,7 +27,7 @@
 #'   approximation; combined fits also carry the corrected `rubin` moments.
 #' @examples
 #' d <- simulate_dipmix(40, 4, seed = 12)
-#' fit <- dip(y ~ time + (1 | id), d, "id", "time",
+#' fit <- dipme(y ~ time + (1 | id), d, "id", "time",
 #'               weights = rep(1, nrow(d)), backend = "TMB")
 #' draws <- tmb_draws(fit, nsim = 1000, seed = 42)
 #' colMeans(draws)
@@ -45,7 +45,7 @@ tmb_draws <- function(object, nsim = 4000, seed = NULL, include_ranef = FALSE) {
   if (any(!is.finite(covariance))) stop("The sampling covariance must be finite.")
   root <- tryCatch(chol(covariance), error = function(e)
     stop("The sampling covariance must be positive definite.", call. = FALSE))
-  result <- with_dipmix_seed(seed, {
+  result <- with_seed(seed, {
     # Rows of independent standard normals multiplied by the upper Cholesky
     # factor have covariance H inverse. Add the fitted centre column by column.
     z <- matrix(stats::rnorm(nsim*length(moments$estimate)), nsim)
@@ -247,7 +247,7 @@ tmb_subject_draw_names <- function(object) {
 #' @param code Calculation evaluated after setting the seed.
 #' @return The value of the calculation, restoring the previous state if seeded.
 #' @keywords internal
-with_dipmix_seed <- function(seed, code) {
+with_seed <- function(seed, code) {
   if (is.null(seed)) return(force(code))
   if (!is.numeric(seed) || length(seed) != 1L || !is.finite(seed) || seed < 0 ||
       seed != floor(seed) || seed > .Machine$integer.max) stop("seed must be a non-negative integer.")

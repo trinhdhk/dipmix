@@ -1,7 +1,7 @@
 test_that("TMB VarCorr matches glmmTMB attributes and printing exactly", {
   if (!suppressWarnings(requireNamespace("glmmTMB",quietly=TRUE))) skip("glmmTMB is not installed")
   d <- simulate_dipmix(70,4,seed=23)
-  fit <- dip(y~time+(1+time|id),d,"id","time",weights=rep(1,nrow(d)),backend="TMB")
+  fit <- dipme(y~time+(1+time|id),d,"id","time",weights=rep(1,nrow(d)),backend="TMB")
   comparison <- glmmTMB::glmmTMB(y~time+(1+time|id),d)
   expect_equal(VarCorr(fit),glmmTMB::VarCorr(comparison),tolerance=3e-4)
   # Separate differences between numerical estimates from differences in the
@@ -38,7 +38,7 @@ test_that("TMB VarCorr matches glmmTMB attributes and printing exactly", {
 
 test_that("TMB covariance coordinates agree with its C++ report in four dimensions", {
   d <- data.frame(id=rep(1:5,each=5),time=rep(0:4,5),y=seq(.1,2,length.out=25),w=1)
-  f <- dip(y~time+(1+time+I(time^2)+I(time^3)|id),d,"id","time","w",backend="TMB",prepare=TRUE)
+  f <- dipme(y~time+(1+time+I(time^2)+I(time^3)|id),d,"id","time","w",backend="TMB",prepare=TRUE)
   s <- f$specification
   s$parameters$log_sd <- log(c(.4,.5,.6,.7))
   s$parameters$corr <- c(.2,-.3,.4,.1,-.2,.5)
@@ -51,7 +51,7 @@ test_that("TMB covariance coordinates agree with its C++ report in four dimensio
 test_that("TMB VarCorr has family-specific dispersion and explicit sigma behaviour", {
   skip_if_not_installed("glmmTMB")
   d <- data.frame(id=rep(1:4,each=4),time=rep(0:3,4),y=rep(0:1,8),w=1)
-  f <- dip(y~time+(1|id),d,"id","time","w",family=poisson(),backend="TMB")
+  f <- dipme(y~time+(1|id),d,"id","time","w",family=poisson(),backend="TMB")
   v <- VarCorr(f)
   expect_false(attr(v,"sc"))
   expect_false(attr(v$cond,"useSc"))
@@ -74,9 +74,9 @@ test_that("TMB VarCorr has family-specific dispersion and explicit sigma behavio
 test_that("combined TMB VarCorr retains the main fit and corrects derived uncertainty", {
   skip_if_not_installed("glmmTMB")
   d <- simulate_dipmix(60,4,seed=23)
-  a <- dip(y~time+(1+time|id),d,"id","time",weights=rep(1,nrow(d)),backend="TMB")
+  a <- dipme(y~time+(1+time|id),d,"id","time",weights=rep(1,nrow(d)),backend="TMB")
   d$y <- d$y*1.15
-  b <- dip(y~time+(1+time|id),d,"id","time",weights=rep(1,nrow(d)),backend="TMB")
+  b <- dipme(y~time+(1+time|id),d,"id","time",weights=rep(1,nrow(d)),backend="TMB")
   anchored <- combine(a,b,reference=a,variables="time")
   expect_equal(VarCorr(anchored),VarCorr(a))
   detailed <- VarCorr(anchored,uncertainty=TRUE)

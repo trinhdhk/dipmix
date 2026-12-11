@@ -41,13 +41,13 @@ Use `mix()` when the bootstrap datasets are ready but have not yet been
 fitted. It retains the main formula, family, backend and Bayesian priors, refits
 each dataset, and combines the results with the main fit as reference.
 
-If there is no fitted main model, use `dip(..., data = data.frame())` to save
+If there is no fitted main model, use `dipme(..., data = data.frame())` to save
 an unfitted template, or supply the formula directly to `mix()`. Both forms fit
 only the supplied bootstrap datasets. The point estimate is the bootstrap mean,
 the between-repeat covariance is centred on that mean, and `reference` is NULL.
 
 ```{r template-calls, eval=FALSE}
-template <- dip(y ~ time + (1 | id), data.frame(), "id", "time",
+template <- dipme(y ~ time + (1 | id), data.frame(), "id", "time",
                 weights = "weight", backend = "TMB")
 pooled <- mix(template, bootstrap_data)
 pooled <- mix(y ~ time + (1 | id), bootstrap_data,
@@ -277,7 +277,7 @@ rate <- function(fit, proxy) {
   exp(coef(fit)[1] + coef(fit)[2] * proxy)
 }
 d$p_estimated <- exp(-rate(selection_fit, d$proxy) * d$time)
-original_fit <- dip(y ~ time + (1 + time | id), d, "id", "time",
+original_fit <- dipme(y ~ time + (1 + time | id), d, "id", "time",
                        probability = "p_estimated", backend = "TMB")
 
 set.seed(92)
@@ -361,6 +361,6 @@ TMB combined predictions set subject effects to zero;
 brms can use fitted effects for subjects present in every fit.
 
 For Bayesian fitting, use `backend = "brms"` and adequate sampling settings in
-each call to `dip()`. The same `combine`, `summary`, `predict` and plotting
+each call to `dipme()`. The same `combine`, `summary`, `predict` and plotting
 methods apply. The bootstrap simulations are carried out by the analyst; the
 package combines the fitted results and does not choose a selection model.

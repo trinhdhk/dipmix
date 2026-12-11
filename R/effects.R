@@ -32,7 +32,7 @@ NULL
 #'   draws matrix for brms or a named estimate vector for TMB.
 #' @examples
 #' d <- simulate_dipmix(40, 4, seed = 12)
-#' fit <- dip(y ~ time + (1 + time | id), d, "id", "time",
+#' fit <- dipme(y ~ time + (1 + time | id), d, "id", "time",
 #'               weights = rep(1, nrow(d)), backend = "TMB")
 #' fixef(fit)
 #' fixef(fit, summary = FALSE)
@@ -117,7 +117,7 @@ NULL
 #' @return A named list of arrays, or matrices of modes for unsummarised TMB fits.
 #' @examples
 #' d <- simulate_dipmix(40, 4, seed = 12)
-#' fit <- dip(y ~ time + (1 + time | id), d, "id", "time",
+#' fit <- dipme(y ~ time + (1 + time | id), d, "id", "time",
 #'               weights = rep(1, nrow(d)), backend = "TMB")
 #' ranef(fit)
 #' ranef(fit, summary = FALSE)

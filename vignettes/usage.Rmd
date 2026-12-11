@@ -50,12 +50,12 @@ always records the mean of the raw subject weights.
 ## Fit and inspect
 
 ```{r fit}
-fit <- dip(y ~ time + (1 + time | id), d, "id", "time",
+fit <- dipme(y ~ time + (1 + time | id), d, "id", "time",
                probability = "probability", backend = "TMB")
 summary(fit)
 ```
 
-To save the model before data are available, supply `data.frame()` to `dip()`.
+To save the model before data are available, supply `data.frame()` to `dipme()`.
 It returns an unfitted template. Passing this template, or the formula itself,
 to `mix()` fits the supplied bootstrap datasets and uses their mean parameter
 estimates as the point estimate. See the model templates vignette.
@@ -147,10 +147,10 @@ and samples a Stan model.
 ```{r bayes, eval=FALSE}
 prior <- brms::prior(normal(0, 2), class = "b") +
   brms::prior(lkj(2), class = "cor")
-spec <- dip(y ~ time + (1 + time | id), d, "id", "time",
+spec <- dipme(y ~ time + (1 + time | id), d, "id", "time",
                 probability = "probability", prior = prior, prepare = TRUE)
 cat(spec$specification$code)
-fit_bayes <- dip(y ~ time + (1 + time | id), d, "id", "time",
+fit_bayes <- dipme(y ~ time + (1 + time | id), d, "id", "time",
                      probability = "probability", prior = prior,
                      chains = 4, cores = 4, iter = 2000, seed = 42,
                      control = list(adapt_delta = .95))

@@ -58,13 +58,13 @@
 #' @export
 #' @examples
 #' d <- simulate_dipmix(n = 30, visits = 3, seed = 4)
-#' fit <- dip(y ~ time + (1 | id), d, "id", "time",
+#' fit <- dipme(y ~ time + (1 | id), d, "id", "time",
 #'               probability = "probability", backend = "TMB")
 #' summary(fit)
-#' template <- dip(y ~ time + (1 | id), data.frame(), "id", "time",
+#' template <- dipme(y ~ time + (1 | id), data.frame(), "id", "time",
 #'                 probability = "probability", backend = "TMB")
 #' template
-dip <- function(formula, data, id, time, weights = NULL,
+dipme <- function(formula, data, id, time, weights = NULL,
                    subject_weights = NULL, probability = NULL, numerator = NULL,
                    backend = c("brms", "TMB"), family = stats::gaussian(),
                    prior = NULL, prepare = FALSE, trials = NULL,
@@ -154,7 +154,7 @@ dip <- function(formula, data, id, time, weights = NULL,
   } else {
     if (inherits(formula, "brmsformula"))
       stop("TMB uses an ordinary formula; supply trials through the trials argument.")
-    design <- dipmix_design(tmb_formula, w$data, id, family, trial_values[w$order])
+    design <- model_design(tmb_formula, w$data, id, family, trial_values[w$order])
     family <- design$family
     spec <- tmb_spec(design, w)
     fitted <- if (prepare) NULL else fit_tmb(spec, dots$control)
@@ -196,7 +196,7 @@ print.dipmix_template <- function(x, ...) {
 #' @param trials Trial counts in analysis row order.
 #' @return Matrices, response, terms and factor levels used for prediction.
 #' @keywords internal
-dipmix_design <- function(formula, data, id, family, trials = rep(1, nrow(data))) {
+model_design <- function(formula, data, id, family, trials = rep(1, nrow(data))) {
   if (!inherits(formula, "formula") || length(formula) != 3L)
     stop("formula must be a two-sided formula.")
   if (!is.symbol(formula[[2L]])) stop("The response must be a single data column.")

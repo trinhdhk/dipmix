@@ -2,7 +2,7 @@
 #'
 #' Provides family specifications without requiring brms to be installed for
 #' TMB estimation. brms family objects and ordinary R family objects can also
-#' be passed directly to [dip()]. A family specifies the observation density;
+#' be passed directly to [dipme()]. A family specifies the observation density;
 #' subject effects remain Gaussian under every response family.
 #' @param family Family name: gaussian, student, poisson, bernoulli, binomial,
 #'   negbinomial, Gamma, beta, lognormal, weibull or exponential. TMB also

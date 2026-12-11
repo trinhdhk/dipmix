@@ -21,7 +21,7 @@ A family object accepted by either fitting method.
 \description{
 Provides family specifications without requiring brms to be installed for
 TMB estimation. brms family objects and ordinary R family objects can also
-be passed directly to \code{\link[=dip]{dip()}}. A family specifies the observation density;
+be passed directly to \code{\link[=dipme]{dipme()}}. A family specifies the observation density;
 subject effects remain Gaussian under every response family.
 }
 \examples{

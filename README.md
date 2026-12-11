@@ -13,7 +13,7 @@ Jacobians are unchanged.
 # R CMD INSTALL .
 library(dipmix)
 d <- simulate_dipmix(n = 80, visits = 4, seed = 12)
-fit <- dip(y ~ time + (1 + time | id), d, id = "id", time = "time",
+fit <- dipme(y ~ time + (1 + time | id), d, id = "id", time = "time",
               probability = "probability", backend = "TMB")
 summary(fit)
 fixef(fit)  # Estimates, standard errors and interval limits.
@@ -31,10 +31,10 @@ For Bayesian estimation install brms, posterior and a working Stan interface
 (CmdStan through cmdstanr, or rstan). The default uses cmdstanr:
 
 ```r
-spec <- dip(y ~ time + (1 + time | id), d, "id", "time",
+spec <- dipme(y ~ time + (1 + time | id), d, "id", "time",
                probability = "probability", prepare = TRUE)
 cat(spec$specification$code)
-fit_bayes <- dip(y ~ time + (1 + time | id), d, "id", "time",
+fit_bayes <- dipme(y ~ time + (1 + time | id), d, "id", "time",
                     probability = "probability", chains = 4, cores = 4,
                     iter = 2000, seed = 12)
 posterior_summary(fit_bayes)
@@ -127,7 +127,7 @@ overridden. The returned object has the same summary, prediction and plot method
 When there is no fitted main model, save a template with empty data:
 
 ```r
-template <- dip(y ~ time + (1 | id), data.frame(), "id", "time",
+template <- dipme(y ~ time + (1 | id), data.frame(), "id", "time",
   weights = "weight", backend = "TMB")
 pooled <- mix(template, bootstrap_data)
 
@@ -160,7 +160,7 @@ response scales, subject effects and bootstrap uncertainty.
 TMB fits can store normal draws and use the same prediction methods:
 
 ```r
-fit <- dip(y ~ time + (1 | id), d, "id", "time",
+fit <- dipme(y ~ time + (1 | id), d, "id", "time",
   probability = "probability", backend = "TMB",
   draw_hessian = TRUE, nsim = 4000, simulation_seed = 42)
 posterior_epred(fit, newdata = grid)

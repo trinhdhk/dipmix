@@ -2,7 +2,7 @@ test_that("fitting and later simulation store reusable TMB draws", {
   skip_if_not_installed("brms"); skip_if_not_installed("rstan")
   d <- simulate_dipmix(50,4,seed=23)
   d$arm <- factor(ifelse(d$id%%2,"A","B"))
-  f <- dip(y~time*arm+(1+time|id),d,"id","time",probability="probability",
+  f <- dipme(y~time*arm+(1+time|id),d,"id","time",probability="probability",
     backend="TMB",draw_hessian=TRUE,nsim=2000,simulation_seed=91)
   expect_equal(f$samples$draws,tmb_draws(f,nsim=2000,seed=91))
   expect_identical(draw_H, draw_hessian)
@@ -80,16 +80,16 @@ test_that("fitting and later simulation store reusable TMB draws", {
   expect_error(posterior_epred(clone,grid),"at least two")
   expect_error(add_tmb_draws(f,nsim=1),"at least two")
   expect_error(predict(f,grid,simulate=NA),"TRUE or FALSE")
-  expect_error(dip(y~time+(1|id),d,"id","time",probability="probability",
+  expect_error(dipme(y~time+(1|id),d,"id","time",probability="probability",
     backend="TMB",draw_hessian=NA),"TRUE or FALSE")
-  expect_error(dip(y~time+(1|id),d,"id","time",probability="probability",
+  expect_error(dipme(y~time+(1|id),d,"id","time",probability="probability",
     backend="TMB",draw_hessian=TRUE,prepare=TRUE),"prepare")
 })
 
 test_that("combined TMB draws use the corrected covariance and a separate store", {
   skip_if_not_installed("brms"); skip_if_not_installed("rstan")
   d <- simulate_dipmix(45,4,seed=23)
-  f <- dip(y~time+(1|id),d,"id","time",probability="probability",backend="TMB")
+  f <- dipme(y~time+(1|id),d,"id","time",probability="probability",backend="TMB")
   draw_hessian(f,nsim=100,seed=3)
   pooled <- combine(f,f,reference=f)
   expect_false(identical(pooled$samples,f$samples))

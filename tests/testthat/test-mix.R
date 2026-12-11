@@ -1,7 +1,7 @@
 test_that("mix refits weight columns and automatically uses the main fit", {
   d <- simulate_dipmix(50,4,seed=961)
   d$w <- 1/d$probability
-  main <- dip(y~time+(1|id),d,"id","time",weights="w",backend="TMB",
+  main <- dipme(y~time+(1|id),d,"id","time",weights="w",backend="TMB",
                  control=list(iter.max=1100,eval.max=1600))
   a <- b <- d
   a$w <- d$w*exp(.06*d$time)
@@ -10,7 +10,7 @@ test_that("mix refits weight columns and automatically uses the main fit", {
   datasets <- list(first=a,second=b)
   pooled <- mix(main,datasets)
   expected <- combine(lapply(datasets,function(d)
-    dip(y~time+(1|id),d,"id","time",weights="w",backend="TMB",
+    dipme(y~time+(1|id),d,"id","time",weights="w",backend="TMB",
              control=list(iter.max=1100,eval.max=1600))),reference=main)
   expect_s3_class(pooled,"dipmix_combined")
   expect_s3_class(pooled,"dipmix")
@@ -93,7 +93,7 @@ test_that("mix refits weight columns and automatically uses the main fit", {
 test_that("bootstrap weight choices inherit probabilities or use supplied columns", {
   d <- simulate_dipmix(35,4,seed=412)
   d$r <- .9
-  main <- dip(y~time+(1|id),d,"id","time",probability="probability",numerator="r",backend="TMB")
+  main <- dipme(y~time+(1|id),d,"id","time",probability="probability",numerator="r",backend="TMB")
   a <- b <- d
   a$probability <- d$probability^.9
   b$probability <- d$probability^1.1
@@ -106,7 +106,7 @@ test_that("bootstrap weight choices inherit probabilities or use supplied column
   expect_null(weighted$bootstrap$columns$numerator)
   expect_equal(weighted$fits[[1]]$weights$observation_raw,a$w[weighted$fits[[1]]$weights$order])
   a$s <- b$s <- 2
-  main <- dip(y~time+(1|id),d,"id","time",probability="probability",backend="TMB")
+  main <- dipme(y~time+(1|id),d,"id","time",probability="probability",backend="TMB")
   subject <- mix(main,list(a,b),weights="w",subject_weights="s")
   expect_equal(subject$fits[[1]]$weights$subject_raw,rep(2,length(subject$fits[[1]]$weights$labels)))
   main$data$s <- 2
@@ -121,7 +121,7 @@ test_that("bootstrap weight choices inherit probabilities or use supplied column
   expect_error(mix(main,list(a,bad),weights="w"),"Bootstrap dataset 2.*positive")
   expect_error(mix(main,list(a,b),weights="missing"),"Bootstrap dataset 1.*not found")
   # Check all repeats before attempting a fit, including the second dataset.
-  testthat::local_mocked_bindings(dip=function(...) stop("a fit was attempted"),.package="dipmix")
+  testthat::local_mocked_bindings(dipme=function(...) stop("a fit was attempted"),.package="dipmix")
   expect_error(mix(main,list(a,bad),weights="w"),"Bootstrap dataset 2.*positive")
   expect_error(mix(main,list(a,b),weights="w"),"Bootstrap dataset 1.*fit was attempted")
 })
@@ -133,13 +133,13 @@ test_that("binomial refits preserve trial columns, formulas and shuffled trial v
   a <- b <- d
   a$w <- exp(.03*d$time); b$w <- exp(-.03*d$time)
   b <- b[rev(seq_len(nrow(b))),]
-  main <- dip(y~time+(1|id),d,"id","time","w",backend="TMB",family=binomial(),trials="n")
+  main <- dipme(y~time+(1|id),d,"id","time","w",backend="TMB",family=binomial(),trials="n")
   column <- mix(main,list(a,b))
   expect_equal(column$fits[[2]]$design$trials,b$n[column$fits[[2]]$weights$order])
-  vector_main <- dip(y~time+(1|id),d,"id","time","w",backend="TMB",family=binomial(),trials=d$n)
+  vector_main <- dipme(y~time+(1|id),d,"id","time","w",backend="TMB",family=binomial(),trials=d$n)
   vector <- mix(vector_main,list(a,b))
   expect_equal(vector$pool,column$pool)
-  formula_main <- dip(y|trials(n)~time+(1|id),d,"id","time","w",backend="TMB",family=binomial())
+  formula_main <- dipme(y|trials(n)~time+(1|id),d,"id","time","w",backend="TMB",family=binomial())
   formula <- mix(formula_main,list(a,b))
   expect_equal(formula$pool,column$pool)
   expect_error(mix(formula_main,list(a,b),trials="n"),"formula supplies trials")
@@ -157,11 +157,11 @@ test_that("binomial refits preserve trial columns, formulas and shuffled trial v
 
 test_that("old fits retain literal column setup without evaluating their original call", {
   d <- simulate_dipmix(30,4,seed=871); d$w <- 1/d$probability
-  main <- dip(y~time+(1|id),d,"id","time",weights="w",backend="TMB")
+  main <- dipme(y~time+(1|id),d,"id","time",weights="w",backend="TMB")
   old <- main; old$setup <- NULL
   a <- b <- d; a$w <- d$w*exp(.02*d$time); b$w <- d$w*exp(-.02*d$time)
   expect_equal(mix(old,list(a,b))$pool,mix(main,list(a,b))$pool)
-  numeric_main <- dip(y~time+(1|id),d,"id","time",weights=d$w,backend="TMB")
+  numeric_main <- dipme(y~time+(1|id),d,"id","time",weights=d$w,backend="TMB")
   expect_error(mix(numeric_main,list(a,b)),"single column")
   expect_s3_class(mix(numeric_main,list(a,b),weights="w"),"dipmix_combined")
   old$call$weights <- NULL
@@ -181,7 +181,7 @@ test_that("Bayesian refits inherit fitted priors and advance a base seed", {
   broken <- FALSE
   testthat::local_mocked_bindings(
     posterior_draws.dipmix=function(object,...) object$fit$draws,
-    dip=function(formula,data,id,time,backend,family,prior,stan_backend,trials,weights,
+    dipme=function(formula,data,id,time,backend,family,prior,stan_backend,trials,weights,
                       subject_weights,probability,numerator,...) {
       args <- list(...)
       captured[[length(captured)+1]] <<- c(list(prior=prior,stan_backend=stan_backend),args)
@@ -205,7 +205,7 @@ test_that("Bayesian refits inherit fitted priors and advance a base seed", {
   # Saved settings are optional for older fits; only the generated weight
   # Stan additions are discarded when reconstructing their fitting arguments.
   old <- main; old$setup <- NULL
-  old$call <- quote(dip(y~time+(1|id),d,"id","time",weights="w"))
+  old$call <- quote(dipme(y~time+(1|id),d,"id","time",weights="w"))
   old$specification <- list(arguments=list(formula=main$formula,data=d,family=gaussian(),
     backend="rstan",prior=prior,stanvars="generated weights",iter=800))
   captured <- list()
@@ -224,7 +224,7 @@ test_that("fits and bootstrap refits retain repeated times for separate methods"
   b <- rnorm(60,sd=.7)
   d$y <- 1+.2*d$time+.35*(d$method=="B")+b[d$id]+rnorm(nrow(d),sd=.5)
   d$w <- 1
-  main <- dip(y~time+method+(1|id),d,"id","time","w",backend="TMB")
+  main <- dipme(y~time+method+(1|id),d,"id","time","w",backend="TMB")
   expect_true(main$fit$pdHess)
   expect_equal(nrow(main$data),480L)
   expect_equal(length(main$weights$labels),60L)

@@ -2,7 +2,7 @@ test_that("Stan uses normalised weights and leaves the LKJ prior unchanged", {
   skip_if_not_installed("brms")
   d <- simulate_dipmix(25, seed=8)
   d$w <- 1/d$probability
-  f <- dip(y~time+(1+time|id), d,"id","time","w", prepare=TRUE,
+  f <- dipme(y~time+(1+time|id), d,"id","time","w", prepare=TRUE,
               prior=brms::prior(lkj(2), class="cor"))
   expect_s3_class(f,"dipmix_spec")
   sd <- f$specification$stan_data
@@ -15,7 +15,7 @@ test_that("Stan uses normalised weights and leaves the LKJ prior unchanged", {
   expect_match(f$specification$code, "real dipmix_lkj_prior = lkj_corr_cholesky_lpdf(L_1 | 2);", fixed=TRUE)
   expect_match(f$specification$code, "(lprior - dipmix_lkj_prior) / dipmix_mean_subject_weight", fixed=TRUE)
   expect_false(grepl("target()", f$specification$code, fixed=TRUE))
-  expect_error(dip(y~time+(1|id),d,"id","time","w",prepare=TRUE,threads=2), "Unsupported")
+  expect_error(dipme(y~time+(1|id),d,"id","time","w",prepare=TRUE,threads=2), "Unsupported")
 })
 
 test_that("prior scaling includes every LKJ block and rejects unfamiliar contributions", {
@@ -30,11 +30,11 @@ test_that("prior scaling includes every LKJ block and rejects unfamiliar contrib
   expect_error(dipmix:::stan_prior_scaling(unfamiliar),"LKJ prior contribution is unsupported")
   skip_if_not_installed("brms")
   d <- simulate_dipmix(25,seed=8)
-  f <- dip(brms::bf(y~time+(1+time|id),sigma~time+(1+time|id)),
+  f <- dipme(brms::bf(y~time+(1+time|id),sigma~time+(1+time|id)),
               d,"id","time",probability="probability",prepare=TRUE)
   expect_match(f$specification$code,
                "lkj_corr_cholesky_lpdf(L_1 | 1) + lkj_corr_cholesky_lpdf(L_2 | 1)",fixed=TRUE)
-  single <- dip(y~time+(1|id),d,"id","time",probability="probability",prepare=TRUE)
+  single <- dipme(y~time+(1|id),d,"id","time",probability="probability",prepare=TRUE)
   expect_match(single$specification$code,"real dipmix_lkj_prior = 0;",fixed=TRUE)
 })
 
@@ -51,7 +51,7 @@ test_that("Stan log densities scale parameter priors but retain LKJ and Jacobian
     brms::prior(normal(0,3),class="Intercept") +
     brms::prior(exponential(1.3),class="sigma") +
     brms::prior(exponential(.8),class="sd") + brms::prior(lkj(2),class="cor")
-  f <- dip(y~time+I(time^2)+(1+time+I(time^2)|id),d,"id","time","w",prior=prior,prepare=TRUE)
+  f <- dipme(y~time+I(time^2)+(1+time+I(time^2)|id),d,"id","time","w",prior=prior,prepare=TRUE)
   model <- cmdstanr::cmdstan_model(cmdstanr::write_stan_file(f$specification$code),quiet=TRUE)
   R <- matrix(c(1,.2,.3,.2,1,.1,.3,.1,1),3)
   pars <- list(b=c(.1,-.05),Intercept=.7,sigma=.8,sd_1=c(.6,.9,1.1),
@@ -90,7 +90,7 @@ test_that("a sampled Bayesian fit supports all posterior methods", {
   skip_if_not_installed("brms")
   skip_if_not_installed("cmdstanr")
   d <- simulate_dipmix(30, 3, seed=32)
-  f <- dip(y~time+(1|id),d,"id","time",probability="probability",
+  f <- dipme(y~time+(1|id),d,"id","time",probability="probability",
               chains=2, cores=2, iter=400, warmup=200, seed=10, refresh=0)
   expect_s3_class(f$fit,"brmsfit")
   expect_equal(VarCorr(f),brms::VarCorr(f$fit))
@@ -153,14 +153,14 @@ test_that("brms retains all measurements when processing methods share a visit",
   d <- expand.grid(method=factor(c("A","B")),time=0:2,id=1:20)
   d$y <- 1+.2*d$time+.3*(d$method=="B")+rnorm(20,sd=.7)[d$id]+rnorm(nrow(d),sd=.5)
   d$w <- 1+.1*d$time
-  specification <- dip(y~time+method+(1|id),d,"id","time","w",prepare=TRUE)
+  specification <- dipme(y~time+method+(1|id),d,"id","time","w",prepare=TRUE)
   expect_equal(specification$specification$stan_data$N,nrow(d))
   expect_equal(specification$specification$stan_data$N_1,20L)
   expect_equal(as.integer(specification$specification$stan_data$J_1),specification$weights$subject)
   expect_equal(length(specification$specification$stan_data$weights),nrow(d))
   expect_equal(specification$weights$subject_raw,rep(1,20))
   skip_if(Sys.getenv("DIPMIX_TEST_STAN")!="true")
-  fit <- dip(y~time+method+(1|id),d,"id","time","w",
+  fit <- dipme(y~time+method+(1|id),d,"id","time","w",
                  chains=2,cores=2,iter=400,warmup=200,seed=73,refresh=0)
   expect_equal(ncol(posterior_epred(fit)),nrow(d))
   expect_length(predict(fit),nrow(d))

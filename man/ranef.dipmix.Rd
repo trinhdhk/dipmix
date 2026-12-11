@@ -63,7 +63,7 @@ limits. Raw Bayesian mixtures keep their original spread.
 }
 \examples{
 d <- simulate_dipmix(40, 4, seed = 12)
-fit <- dip(y ~ time + (1 + time | id), d, "id", "time",
+fit <- dipme(y ~ time + (1 + time | id), d, "id", "time",
               weights = rep(1, nrow(d)), backend = "TMB")
 ranef(fit)
 ranef(fit, summary = FALSE)
