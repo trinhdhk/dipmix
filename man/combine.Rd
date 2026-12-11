@@ -2,15 +2,21 @@
 % Please edit documentation in R/combine.R
 \name{combine}
 \alias{combine}
-\alias{combine.dipmix}
 \alias{combine.list}
+\alias{combine.dipmix}
 \title{Combine parametric bootstrap fits using a Rubin variance adaptation}
 \usage{
 combine(x, ...)
 
-\method{combine}{dipmix}(x, ..., variables = NULL, reference = NULL)
+\method{combine}{list}(x, ...)
 
-\method{combine}{list}(x, ..., variables = NULL, reference = NULL)
+\method{combine}{dipmix}(
+  x,
+  ...,
+  variables = NULL,
+  reference = NULL,
+  on_bad_hessian = c("omit", "error")
+)
 }
 \arguments{
 \item{x}{A dipmix fit, or a list of dipmix fits.}
@@ -27,6 +33,12 @@ are retained and between-bootstrap deviations are centred on that fit,
 reproducing fit_region in the supplied helper. Without reference, estimates
 and between-bootstrap deviations use the bootstrap mean. The reference
 is not counted as a bootstrap repeat and its covariance is not included in W.}
+
+\item{on_bad_hessian}{For TMB, \code{"omit"} warns and removes fits whose Hessian
+is not positive definite; \code{"error"} stops. Defaults to \code{"omit"}. An invalid
+reference is also removed, so bootstrap means then supply the point estimates.
+At least two valid bootstrap fits must remain. Omitted fits are recorded in
+\code{omitted}; they do not contribute to either variance component or repeat count.}
 }
 \value{
 A dipmix_combined object retaining all component fits and their
@@ -37,27 +49,17 @@ contribution and total variance for each selected parameter. These use
 the fitted parameter scales, including log scales for TMB scale parameters.
 }
 \description{
-Each fit must estimate the same quantities using the same model, family and
-backend. The fits may use different simulated data or selection weights.
-This applies the requested Rubin adaptation to parametric bootstrap repeats:
-within-fit uncertainty plus between-repeat variation and a finite-repeat term.
-The interpretation of the two variance components depends on which part of
-the statistical procedure is simulated; see the combining-fits vignette.
-}
-\details{
-For estimates \out{$Q_k$} and within-fit covariances \out{$U_k$}, the pooled
-covariance is \out{$T=W+(1+1/m)B$}, where \out{$W$} is the mean covariance
-and \out{$B$} is the sample covariance of the estimates across fits.
-Bayesian estimates and covariances come from the posterior draws. These
-moment-based intervals assume approximate normality on the chosen scale.
-Posterior draws retain their original values: their mixture quantiles are
-different from the corrected intervals. Assess convergence in each fit separately.
+Combines estimates from fits of the same model. The pooled covariance is
+\out{$T=W+(1+1/m)B$}, where \out{$W$} is the mean within-fit covariance,
+\out{$B$} describes variation between fits and \out{$m$} counts valid repeats.
+A reference supplies the reported estimates and the centre for \out{$B$}.
+Without a reference, both use the bootstrap mean.
 }
 \examples{
 d <- simulate_dipmix(40, 4, seed = 12)
-a <- dip(y ~ time + (1 | id), d, "id", "time", weights = rep(1, nrow(d)), backend = "TMB")
+a <- dipme(y ~ time + (1 | id), d, "id", "time", weights = rep(1, nrow(d)), backend = "TMB")
 d$y <- d$y + 0.1
-b <- dip(y ~ time + (1 | id), d, "id", "time", weights = rep(1, nrow(d)), backend = "TMB")
+b <- dipme(y ~ time + (1 | id), d, "id", "time", weights = rep(1, nrow(d)), backend = "TMB")
 pooled <- combine(a, b)
 summary(pooled)
 predict(pooled, data.frame(time = 0:3), interval = "confidence")

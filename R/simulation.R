@@ -21,9 +21,9 @@ simulate_dipmix <- function(n = 100, visits = 4, entry = 1,
                             association = .5, seed = NULL) {
   if (length(n) != 1L || !is.finite(n) || n < 2 || n != floor(n) ||
       length(visits) != 1L || !is.finite(visits) || visits < 2 || visits != floor(visits))
-    stop("n and visits must be integers of at least two.")
+    dipmix_abort("n and visits must be integers of at least two.")
   if (length(entry) != 1L || !is.finite(entry) || entry < 0 ||
-      length(association) != 1L || !is.finite(association)) stop("Check entry and association.")
+      length(association) != 1L || !is.finite(association)) dipmix_abort("Check entry and association.")
   if (!is.null(seed)) {
     # A reproducible example must not change the user's later random draws.
     had_seed <- exists(".Random.seed", envir = .GlobalEnv, inherits = FALSE)

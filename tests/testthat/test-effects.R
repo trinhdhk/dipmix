@@ -1,6 +1,6 @@
 test_that("TMB effect summaries have familiar columns and correct intervals", {
   d <- simulate_dipmix(90, 4, association = 0, seed = 45)
-  fit <- dip(y ~ time + (1 + time | id), d, "id", "time",
+  fit <- dipme(y ~ time + (1 + time | id), d, "id", "time",
                 weights = rep(1, nrow(d)), backend = "TMB")
   fixed <- fixef(fit)
   expect_equal(colnames(fixed), c("Estimate", "Est.Error", "Q2.5", "Q97.5"))
@@ -35,7 +35,10 @@ test_that("TMB effect summaries have familiar columns and correct intervals", {
                2*pnorm(-abs(s$model$coefficients$cond[, "z value"])))
   expect_equal(rownames(s$model$random$id), c("sd(Intercept)", "sd(time)", "cor(Intercept,time)"))
   expect_equal(s$model$dispersion["sigma", "Estimate"], fit$fit$sigma)
-  output <- paste(capture.output(print(fit)), collapse = "\n")
+  output <- as.character(glue::glue_collapse(
+    sprintf("%s", as.character(capture.output(print(fit)))),
+    sep = "\n"
+  ))
   expect_match(output, "Group-Level Effects")
   expect_match(output, "Regression Coefficients")
   expect_match(output, "Family Specific Parameters")
@@ -59,7 +62,7 @@ test_that("unit-weight subject modes and their errors agree with glmmTMB", {
   if (!suppressWarnings(requireNamespace("glmmTMB", quietly = TRUE)))
     skip("glmmTMB is not installed")
   d <- simulate_dipmix(90, 4, association = 0, seed = 45)
-  fit <- dip(y ~ time + (1 + time | id), d, "id", "time",
+  fit <- dipme(y ~ time + (1 + time | id), d, "id", "time",
                 weights = rep(1, nrow(d)), backend = "TMB")
   reference <- glmmTMB::glmmTMB(y ~ time + (1 + time | id), d)
   effects <- glmmTMB::ranef(reference)$cond$id
@@ -76,10 +79,10 @@ test_that("unit-weight subject modes and their errors agree with glmmTMB", {
 
 test_that("combined effects retain main estimates and use corrected errors", {
   d <- simulate_dipmix(50, 4, seed = 271)
-  a <- dip(y ~ time + (1 + time | id), d, "id", "time",
+  a <- dipme(y ~ time + (1 + time | id), d, "id", "time",
               weights = rep(1, nrow(d)), backend = "TMB")
   d$y <- 1.2*d$y
-  b <- dip(y ~ time + (1 + time | id), d, "id", "time",
+  b <- dipme(y ~ time + (1 + time | id), d, "id", "time",
               weights = rep(1, nrow(d)), backend = "TMB")
   pooled <- combine(a, b, reference = a, variables = "time")
   fixed <- fixef(pooled)
@@ -173,4 +176,58 @@ test_that("Bayesian effect methods delegate and combine posterior moments", {
   pooled$reference <- NULL
   expect_equal(fixef(pooled)[,"Estimate"], (colMeans(a$fit$fixed)+colMeans(b$fit$fixed))/2)
   expect_equal(ranef(pooled)$id[,"Estimate",], (r0[,"Estimate",]+r1[,"Estimate",])/2)
+})
+
+test_that("summary tables knit in HTML, LaTeX and Markdown", {
+  skip_if_not_installed("knitr")
+  estimates <- data.frame(Estimate = 1.235678, row.names = "marker_1 & <x>")
+  fit_summary <- structure(list(backend = "TMB", formula = y ~ x,
+    model = list(fixed = estimates, convergence = 0L, positive_definite = TRUE)),
+    class = "summary.dipmix")
+  combined_summary <- structure(list(coefficients = estimates, variance = estimates,
+    m = 3L, centring = "main fit"), class = "summary.dipmix_combined")
+  reports <- list(fit_summary, combined_summary)
+  first <- "Estimation diagnostics"
+  second <- "Regression coefficients"
+  random_effects <- array(1.235678, c(1L, 1L, 2L),
+    dimnames = list("marker_1 & <x>", "Estimate", c("Intercept", "Slope")))
+  reports <- c(reports, list(knit_table(list(subject = random_effects))))
+  env <- list2env(list(reports = reports))
+  old <- knitr::opts_knit$get("rmarkdown.pandoc.to")
+  on.exit(knitr::opts_knit$set(rmarkdown.pandoc.to = old), add = TRUE)
+  for (format in c("html", "latex", "markdown")) {
+    knitr::opts_knit$set(rmarkdown.pandoc.to = format)
+    for (i in seq_along(reports)) {
+      output <- knitr::knit(text = c('```{r, echo=FALSE}', sprintf("reports[[%d]]", i),
+        '```'), envir = env, quiet = TRUE)
+      expect_match(output, switch(format, html = "<table>", latex = "\\begin{tabular}",
+        markdown = "| Estimate|"), fixed = TRUE)
+      expect_match(output, switch(format, html = "marker_1 &amp; &lt;x&gt;",
+        latex = "marker\\_1 \\&", markdown = "marker&#95;1 &#38; &#60;x&#62;"), fixed = TRUE)
+      expect_false(grepl("^    ##", output))
+      if (i == 1L) {
+        expect_match(output, first, fixed = TRUE)
+        expect_match(output, second, fixed = TRUE)
+        expect_lt(regexpr(first, output, fixed = TRUE)[1L],
+          regexpr(second, output, fixed = TRUE)[1L])
+      }
+    }
+  }
+  expect_identical(estimates$Estimate, 1.235678)
+})
+
+test_that("numerical extractors acquire a table display only during knitting", {
+  skip_if_not_installed("knitr")
+  values <- c(intercept = 1, time = 2)
+  expect_identical(knit_extraction(values, "Fixed effects"), values)
+  env <- list2env(list(values = values, extract = knit_extraction))
+  target <- knitr::opts_knit$get("rmarkdown.pandoc.to")
+  on.exit(knitr::opts_knit$set(rmarkdown.pandoc.to = target), add = TRUE)
+  knitr::opts_knit$set(rmarkdown.pandoc.to = "html")
+  output <- knitr::knit(text = c('```{r, echo=FALSE}',
+    'extract(values, "Fixed effects")', '```'), envir = env, quiet = TRUE)
+  expect_match(output, "Fixed effects", fixed = TRUE)
+  expect_match(output, "<table>", fixed = TRUE)
+  expect_match(output, "intercept", fixed = TRUE)
+  expect_identical(knit_extraction(values, "Fixed effects"), values)
 })

@@ -3,7 +3,7 @@ test_that("TMB contrasts preserve paired uncertainty and fitted predictor types"
   d <- simulate_dipmix(60, 4, seed = 23)
   d$arm <- factor(ifelse(d$id %% 2, "A", "B"))
   d$flag <- d$id %% 3 == 0
-  f <- dip(y ~ time*arm + flag + (1+time|id), d, "id", "time",
+  f <- dipme(y ~ time*arm + flag + (1+time|id), d, "id", "time",
               probability = "probability", backend = "TMB")
   conditions <- data.frame(time = c(0, 1, 3), flag = TRUE, arm = "B")
   before <- .Random.seed
@@ -14,7 +14,7 @@ test_that("TMB contrasts preserve paired uncertainty and fitted predictor types"
   expect_false("arm" %in% names(result))
   a <- conditions; a$arm <- factor("A", levels=levels(d$arm))
   b <- conditions; b$arm <- factor("B", levels=levels(d$arm))
-  L <- dipmix:::prediction_design(f,a)$X - dipmix:::prediction_design(f,b)$X
+  L <- dipmix:::.prediction_design(f,a)$X - dipmix:::.prediction_design(f,b)$X
   theta <- tmb_draws(f, nsim=1200, seed=91)
   expected <- theta[,seq_len(ncol(L))] %*% t(L)
   expect_equal(unname(result$estimate__),unname(colMeans(expected)),tolerance=1e-10)
@@ -66,7 +66,7 @@ test_that("non-Gaussian contrasts distinguish response means from linear predict
   d$arm <- factor(ifelse(d$id%%2,"A","B"))
   set.seed(19); subject <- rnorm(65,sd=.6)
   d$y <- rpois(nrow(d),exp(.3+.15*d$time+.4*(d$arm=="A")+subject[d$id]))
-  f <- dip(y~time*arm+(1|id),d,"id","time",weights=rep(1,nrow(d)),
+  f <- dipme(y~time*arm+(1|id),d,"id","time",weights=rep(1,nrow(d)),
               family="poisson",backend="TMB")
   conditions <- data.frame(time=0:2)
   response <- conditional_contrast(f,list(arm="A"),list(arm="B"),conditions,nsim=100,seed=12)
@@ -75,8 +75,8 @@ test_that("non-Gaussian contrasts distinguish response means from linear predict
   theta <- tmb_draws(f,nsim=100,seed=12)
   a <- conditions; a$arm <- factor("A",levels=levels(d$arm))
   b <- conditions; b$arm <- factor("B",levels=levels(d$arm))
-  eta_a <- theta[,1:4] %*% t(dipmix:::prediction_design(f,a)$X)
-  eta_b <- theta[,1:4] %*% t(dipmix:::prediction_design(f,b)$X)
+  eta_a <- theta[,1:4] %*% t(dipmix:::.prediction_design(f,a)$X)
+  eta_b <- theta[,1:4] %*% t(dipmix:::.prediction_design(f,b)$X)
   expect_equal(response$estimate__,unname(colMeans(exp(eta_a)-exp(eta_b))),tolerance=1e-10)
   expect_equal(linear$estimate__,unname(colMeans(eta_a-eta_b)),tolerance=1e-10)
   # Exercise the ordinary Bayesian route using a brms object carrying known
@@ -93,16 +93,16 @@ test_that("combined fits retain the appropriate Rubin correction for contrasts",
   skip_if_not_installed("brms"); skip_if_not_installed("rstan")
   d <- simulate_dipmix(50,4,seed=42)
   d$arm <- factor(ifelse(d$id%%2,"A","B"))
-  main <- dip(y~time*arm+(1|id),d,"id","time",weights=rep(1,nrow(d)),backend="TMB")
+  main <- dipme(y~time*arm+(1|id),d,"id","time",weights=rep(1,nrow(d)),backend="TMB")
   d$y <- d$y + .2*(d$arm=="A")
-  second <- dip(y~time*arm+(1|id),d,"id","time",weights=rep(1,nrow(d)),backend="TMB")
+  second <- dipme(y~time*arm+(1|id),d,"id","time",weights=rep(1,nrow(d)),backend="TMB")
   combined <- combine(main,second,reference=main)
   conditions <- data.frame(time=0:2)
   result <- conditional_contrast(combined,list(arm="A"),list(arm="B"),conditions,nsim=500,seed=12)
   theta <- tmb_draws(combined,nsim=500,seed=12)
   a <- conditions; a$arm <- factor("A",levels=levels(d$arm))
   b <- conditions; b$arm <- factor("B",levels=levels(d$arm))
-  L <- dipmix:::prediction_design(main,a)$X-dipmix:::prediction_design(main,b)$X
+  L <- dipmix:::.prediction_design(main,a)$X-dipmix:::.prediction_design(main,b)$X
   expect_equal(result$estimate__,unname(colMeans(theta[,1:4]%*%t(L))),tolerance=1e-10)
   make_bayes <- function(f) {
     fit <- f; fit$backend <- "brms"; fit$fit <- as_brmsfit(f,nsim=500,seed=12); fit
@@ -131,7 +131,7 @@ test_that("combined fits retain the appropriate Rubin correction for contrasts",
 test_that("categorical contrasts retain categories and pair the same draws", {
   skip_if_not_installed("brms")
   d <- simulate_dipmix(20,3,seed=1)
-  f <- dip(y~time+(1|id),d,"id","time",probability="probability",backend="TMB")
+  f <- dipme(y~time+(1|id),d,"id","time",probability="probability",backend="TMB")
   f$backend <- "brms"; f$fit <- list()
   testthat::local_mocked_bindings(posterior_epred=function(object,newdata,...){
     value <- outer(c(.1,.2,.3,.4),newdata$time,`*`)
@@ -150,13 +150,13 @@ test_that("categorical contrasts retain categories and pair the same draws", {
   expect_equal(pooled$se__,result$se__)
 })
 
-test_that("binomial contrasts use the requested trial counts in both profiles", {
+test_that("binomial contrasts use the specified trial counts in both profiles", {
   skip_if_not_installed("brms"); skip_if_not_installed("rstan")
   d <- simulate_dipmix(60,4,seed=18)
   d$arm <- factor(ifelse(d$id%%2,"A","B")); d$n <- 8
   set.seed(91); subject <- rnorm(60,sd=.7)
   d$y <- rbinom(nrow(d),d$n,plogis(-.4+.2*d$time+.3*(d$arm=="A")+subject[d$id]))
-  f <- dip(y~time*arm+(1|id),d,"id","time",weights=rep(1,nrow(d)),
+  f <- dipme(y~time*arm+(1|id),d,"id","time",weights=rep(1,nrow(d)),
     family="binomial",trials="n",backend="TMB")
   conditions <- data.frame(time=c(0,2),n=8)
   eight <- conditional_contrast(f,list(arm="A"),list(arm="B"),conditions,nsim=100,seed=1)

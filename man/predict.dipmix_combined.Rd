@@ -46,7 +46,7 @@ Predictions are computed separately for every fit before pooling. Positive
 means are pooled on the log scale and probabilities on the logit scale;
 category probabilities use the identity scale, with limits clipped to zero and one;
 other means and linear predictors use the identity scale. Estimates and
-intervals are then returned on the requested scale. Thus a pooled positive
+intervals are then returned on the specified scale. Thus a pooled positive
 estimate is the geometric mean of the component estimates. For Bayesian
 fits, within-fit uncertainty is the posterior variance of the expected
 response, with the delta method for a transformed pooling scale.

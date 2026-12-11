@@ -25,16 +25,19 @@ test_that("TMB estimates agree with brms within an absolute tolerance of 0.05", 
     # above one, so omitting the common normalisation must not pass this test.
     d$weight <- 1.1 + .4*(d$id %% 2) + .07*d$time
     formula <- y ~ time + (1 + time | id)
-    tmb <- dip(formula, d, "id", "time", weights = "weight",
+    tmb <- dipme(formula, d, "id", "time", weights = "weight",
                    backend = "TMB", family = dipmix_family(family))
     prior <- brms::prior(normal(0, 10), class = "b") +
       brms::prior(normal(0, 10), class = "Intercept") +
       brms::prior(student_t(3, 0, 5), class = "sd") +
       brms::prior(lkj(1), class = "cor")
     if (family == "gaussian") prior <- prior + brms::prior(student_t(3, 0, 5), class = "sigma")
-    stan <- dip(formula, d, "id", "time", weights = "weight",
+    # The Gaussian covariance parameters need more retained draws to meet
+    # the same effective sample size criterion as the Poisson reference.
+    stan <- dipme(formula, d, "id", "time", weights = "weight",
                     backend = "brms", family = dipmix_family(family), prior = prior,
-                    chains = 4, cores = 4, iter = 2000, warmup = 1000,
+                    chains = 4, cores = 4, iter = if (family == "gaussian") 5000 else 2000,
+                    warmup = 1000,
                     seed = if (family == "gaussian") 1731 else 1732, refresh = 0,
                     control = list(adapt_delta = .95))
     expect_equal(tmb$weights, stan$weights)
@@ -52,13 +55,14 @@ test_that("TMB estimates agree with brms within an absolute tolerance of 0.05", 
     expect_true(tmb$fit$pdHess, info = family)
 
     # Check that the reference has mixed adequately and that its Monte Carlo
-    # uncertainty is much smaller than the requested agreement tolerance.
+    # uncertainty is much smaller than the specified agreement tolerance.
     variables <- c("b_Intercept", "b_time", "sd_id__Intercept", "sd_id__time",
                    "cor_id__Intercept__time", if (family == "gaussian") "sigma")
     draws <- posterior::subset_draws(posterior::as_draws_array(stan$fit), variable = variables)
     diagnostics <- posterior::summarise_draws(draws, "rhat", "ess_bulk", "mcse_mean")
     expect_true(all(is.finite(diagnostics$rhat) & diagnostics$rhat < 1.01), info = family)
-    expect_true(all(diagnostics$ess_bulk > 400), info = family)
+    expect_true(all(diagnostics$ess_bulk > 400), info = paste(family,
+      paste(diagnostics$variable, round(diagnostics$ess_bulk), sep = "=", collapse = ", ")))
     expect_true(all(diagnostics$mcse_mean < tolerance/10), info = family)
     expect_equal(sum(brms::nuts_params(stan$fit)$Value[
       brms::nuts_params(stan$fit)$Parameter == "divergent__"]), 0, info = family)
@@ -101,6 +105,6 @@ test_that("TMB estimates agree with brms within an absolute tolerance of 0.05", 
     grid <- data.frame(time = c(-1, 0, 1))
     difference <- abs(predict(tmb, grid) - predict(stan, grid))
     expect_true(all(is.finite(difference) & difference <= tolerance),
-                info = paste(family, "predicted response means"))
+                info = sprintf("%s predicted response means", as.character(family)))
   }
 })

@@ -1,7 +1,7 @@
 test_that("TMB VarCorr matches glmmTMB attributes and printing exactly", {
   if (!suppressWarnings(requireNamespace("glmmTMB",quietly=TRUE))) skip("glmmTMB is not installed")
   d <- simulate_dipmix(70,4,seed=23)
-  fit <- dip(y~time+(1+time|id),d,"id","time",weights=rep(1,nrow(d)),backend="TMB")
+  fit <- dipme(y~time+(1+time|id),d,"id","time",weights=rep(1,nrow(d)),backend="TMB")
   comparison <- glmmTMB::glmmTMB(y~time+(1+time|id),d)
   expect_equal(VarCorr(fit),glmmTMB::VarCorr(comparison),tolerance=3e-4)
   # Separate differences between numerical estimates from differences in the
@@ -24,8 +24,8 @@ test_that("TMB VarCorr matches glmmTMB attributes and printing exactly", {
   expect_equal(nlme::VarCorr(fit),VarCorr(fit))
   expect_equal(glmmTMB::VarCorr(fit),VarCorr(fit))
   expect_warning(VarCorr(fit,unused=1),"ignored")
-  expect_error(VarCorr(fit,sigma="one"),"is.numeric")
-  expect_error(VarCorr(fit,sigma=NULL),"is.numeric")
+  expect_error(VarCorr(fit,sigma="one"),"finite non-negative")
+  expect_error(VarCorr(fit,sigma=NULL),"finite non-negative")
   expect_error(VarCorr(fit,uncertainty=NA),"TRUE or FALSE")
   empty <- fit; empty$fit <- NULL
   expect_error(VarCorr(empty),"fitted model")
@@ -36,14 +36,14 @@ test_that("TMB VarCorr matches glmmTMB attributes and printing exactly", {
   expect_equal(unname(table[1:2,"Est.Error"]),unname(expected_se),tolerance=1e-8)
 })
 
-test_that("TMB covariance coordinates agree with its C++ report in four dimensions", {
+test_that("TMB covariance coordinates agree with the RTMB report in four dimensions", {
   d <- data.frame(id=rep(1:5,each=5),time=rep(0:4,5),y=seq(.1,2,length.out=25),w=1)
-  f <- dip(y~time+(1+time+I(time^2)+I(time^3)|id),d,"id","time","w",backend="TMB",prepare=TRUE)
+  f <- dipme(y~time+(1+time+I(time^2)+I(time^3)|id),d,"id","time","w",backend="TMB",prepare=TRUE)
   s <- f$specification
   s$parameters$log_sd <- log(c(.4,.5,.6,.7))
   s$parameters$corr <- c(.2,-.3,.4,.1,-.2,.5)
-  obj <- TMB::MakeADFun(s$data,s$parameters,DLL="dipmix",silent=TRUE)
-  parts <- dipmix:::tmb_varcorr_components(f,obj$par)
+  obj <- dipmix:::make_tmb_object(s,random=NULL,map=list())
+  parts <- dipmix:::.tmb_varcorr_components(f,obj$par)
   expect_equal(unname(parts$cov),obj$report()$Sigma,tolerance=1e-12)
   expect_equal(diag(parts$cov),stats::setNames(c(.4,.5,.6,.7)^2,colnames(f$design$Z)))
 })
@@ -51,7 +51,7 @@ test_that("TMB covariance coordinates agree with its C++ report in four dimensio
 test_that("TMB VarCorr has family-specific dispersion and explicit sigma behaviour", {
   skip_if_not_installed("glmmTMB")
   d <- data.frame(id=rep(1:4,each=4),time=rep(0:3,4),y=rep(0:1,8),w=1)
-  f <- dip(y~time+(1|id),d,"id","time","w",family=poisson(),backend="TMB")
+  f <- dipme(y~time+(1|id),d,"id","time","w",family=poisson(),backend="TMB")
   v <- VarCorr(f)
   expect_false(attr(v,"sc"))
   expect_false(attr(v$cond,"useSc"))
@@ -64,7 +64,7 @@ test_that("TMB VarCorr has family-specific dispersion and explicit sigma behavio
     f$design$family_code <- code
     parameters <- c(log(.7),log(.6),log(4))
     names(parameters) <- c("log_sd","log_sigma","log_shape")
-    parts <- dipmix:::tmb_varcorr_components(f,parameters)
+    parts <- dipmix:::.tmb_varcorr_components(f,parameters)
     expected <- if (code %in% c(0L,3L,7L,15L)) .6 else
       if (code %in% c(5L,14L)) .5 else if(code %in% c(4L,6L,8L,11L,13L)) 4 else 1
     expect_equal(parts$dispersion,expected)
@@ -74,9 +74,9 @@ test_that("TMB VarCorr has family-specific dispersion and explicit sigma behavio
 test_that("combined TMB VarCorr retains the main fit and corrects derived uncertainty", {
   skip_if_not_installed("glmmTMB")
   d <- simulate_dipmix(60,4,seed=23)
-  a <- dip(y~time+(1+time|id),d,"id","time",weights=rep(1,nrow(d)),backend="TMB")
+  a <- dipme(y~time+(1+time|id),d,"id","time",weights=rep(1,nrow(d)),backend="TMB")
   d$y <- d$y*1.15
-  b <- dip(y~time+(1+time|id),d,"id","time",weights=rep(1,nrow(d)),backend="TMB")
+  b <- dipme(y~time+(1+time|id),d,"id","time",weights=rep(1,nrow(d)),backend="TMB")
   anchored <- combine(a,b,reference=a,variables="time")
   expect_equal(VarCorr(anchored),VarCorr(a))
   detailed <- VarCorr(anchored,uncertainty=TRUE)
@@ -98,7 +98,7 @@ test_that("combined TMB VarCorr retains the main fit and corrects derived uncert
   expect_equal(attr(VarCorr(pooled,sigma=2)$cond,"sc"),2)
   expect_warning(VarCorr(pooled,unused=1),"ignored")
   expect_error(VarCorr(pooled,uncertainty=NA),"TRUE or FALSE")
-  expect_error(VarCorr(pooled,sigma=NULL),"is.numeric")
+  expect_error(VarCorr(pooled,sigma=NULL),"finite non-negative")
   bad <- pooled; colnames(bad$fits[[2]]$design$Z)[2] <- "another_slope"
   expect_error(VarCorr(bad),"same complete")
 })

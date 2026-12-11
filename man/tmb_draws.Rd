@@ -22,28 +22,15 @@ Attributes \code{estimate}, \code{covariance} and \code{approximation} describe 
 approximation; combined fits also carry the corrected \code{rubin} moments.
 }
 \description{
-Draws the estimated parameters jointly from
-\out{$$\theta^{(s)}\sim N(\widehat\theta,H^{-1}),$$}
-where \out{$H$} is the Hessian of the negative marginal weighted log
-likelihood. Scales remain on log scales and correlations on their fitted
-unrestricted coordinates. These are approximate likelihood draws, not MCMC
-or posterior samples. No outcomes or new subjects are simulated.
-}
-\details{
-With \code{include_ranef = TRUE}, uses TMB's joint precision for the model
-parameters and fitted subject effects, including estimated-parameter
-uncertainty. This requires a full joint covariance matrix and can need
-substantial memory when there are many subjects.
-
-For combined bootstrap fits, recombines the complete parameter moments using
-the Rubin adaptation, even when \code{combine()} selected fewer parameters. Draws
-use its total covariance and retain the main estimate when present. This is
-a joint normal approximation: it does not reproduce the marginal t limits
-returned by \code{predict()} or the summarised extractors.
+Draws model parameters from a normal distribution centred at the estimates,
+with covariance given by the inverse likelihood Hessian. Combined fits use
+the Rubin covariance. Draws use the fitted scales, including log scales for
+positive parameters. Include fitted subject effects with
+\code{include_ranef = TRUE}, which can require substantial memory.
 }
 \examples{
 d <- simulate_dipmix(40, 4, seed = 12)
-fit <- dip(y ~ time + (1 | id), d, "id", "time",
+fit <- dipme(y ~ time + (1 | id), d, "id", "time",
               weights = rep(1, nrow(d)), backend = "TMB")
 draws <- tmb_draws(fit, nsim = 1000, seed = 42)
 colMeans(draws)

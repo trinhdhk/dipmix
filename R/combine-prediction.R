@@ -4,7 +4,7 @@
 #' means are pooled on the log scale and probabilities on the logit scale;
 #' category probabilities use the identity scale, with limits clipped to zero and one;
 #' other means and linear predictors use the identity scale. Estimates and
-#' intervals are then returned on the requested scale. Thus a pooled positive
+#' intervals are then returned on the specified scale. Thus a pooled positive
 #' estimate is the geometric mean of the component estimates. For Bayesian
 #' fits, within-fit uncertainty is the posterior variance of the expected
 #' response, with the delta method for a transformed pooling scale.
@@ -34,7 +34,7 @@ predict.dipmix_combined <- function(object, newdata = NULL, re_formula = NA,
                                     trials = NULL, simulate = FALSE, ...) {
   type <- match.arg(type)
   interval <- match.arg(interval)
-  if (!is.logical(simulate) || length(simulate) != 1L || is.na(simulate)) stop("simulate must be TRUE or FALSE.")
+  if (!is.logical(simulate) || length(simulate) != 1L || is.na(simulate)) dipmix_abort("simulate must be TRUE or FALSE.")
   if (simulate) return(if (type == "response")
     posterior_predict(object, newdata = newdata, re_formula = re_formula, trials = trials, ...) else
     posterior_linpred(object, newdata = newdata, re_formula = re_formula, trials = trials, ...))
@@ -43,14 +43,14 @@ predict.dipmix_combined <- function(object, newdata = NULL, re_formula = NA,
   newdata <- combined_prediction_data(object, newdata)
   if (original && is.null(trials)) trials <- attr(newdata, "dipmix_trials")
   if (object$backend == "TMB") {
-    if (length(list(...))) stop("TMB predictions do not accept further arguments.")
-    if (is.null(re_formula)) stop("Combined TMB predictions require re_formula = NA.")
+    if (length(list(...))) dipmix_abort("TMB predictions do not accept further arguments.")
+    if (is.null(re_formula)) dipmix_abort("Combined TMB predictions require re_formula = NA.")
     moments <- lapply(object$fits, function(f) {
       d <- prediction_data(f, newdata, trials)
       tmb_prediction_moments(f, d, re_formula, type)
     })
-    shape <- nrow(newdata)
-    labels <- list(NULL)
+    shape <- if (is.null(dim(moments[[1L]]$mean))) nrow(newdata) else dim(moments[[1L]]$mean)
+    labels <- if (is.null(dim(moments[[1L]]$mean))) list(NULL) else dimnames(moments[[1L]]$mean)
   } else {
     draws <- lapply(object$fits, function(f) {
       if (type == "response") posterior_epred(f, newdata = newdata,
@@ -124,7 +124,7 @@ combined_prediction_data <- function(object, newdata) {
   }
   if (!all(vapply(frames, function(d) identical(relevant(d), relevant(frames[[1L]])) &&
       identical(attr(d, "dipmix_trials"), attr(frames[[1L]], "dipmix_trials")), logical(1))))
-    stop("Supply common newdata when the component data differ.")
+    dipmix_abort("Supply common newdata when the component data differ.")
   frames[[1L]]
 }
 
@@ -155,14 +155,14 @@ bayesian_prediction_moments <- function(draws, object, data, type) {
   maximum <- if (family == "binomial") attr(data, "dipmix_trials") else 1
   if (probability) {
     p <- mean / maximum
-    if (any(p <= 0 | p >= 1)) stop("Probability pooling requires means strictly between zero and one.")
+    if (any(p <= 0 | p >= 1)) dipmix_abort("Probability pooling requires means strictly between zero and one.")
     # Transform each fitted posterior mean; the delta method translates the
     # uncertainty of that mean to the logit scale without changing any draws.
     return(list(estimate = stats::qlogis(p), variance = variance / (maximum*p*(1-p))^2,
                 inverse = function(x) maximum*stats::plogis(x)))
   }
   if (positive) {
-    if (any(mean <= 0)) stop("Log-scale pooling requires positive means.")
+    if (any(mean <= 0)) dipmix_abort("Log-scale pooling requires positive means.")
     return(list(estimate = log(mean), variance = variance / mean^2, inverse = exp))
   }
   list(estimate = mean, variance = variance, inverse = identity)
@@ -171,7 +171,8 @@ bayesian_prediction_moments <- function(draws, object, data, type) {
 #' Plot a combined predicted trajectory
 #' @param x A combined dipmix model.
 #' @param newdata Prediction grid, defaulting to common fitted data.
-#' @param ... Arguments to [conditional_plot()].
+#' @param ... Prediction and display arguments, including `group`,
+#'   `re_formula`, `level` and `category`.
 #' @return A ggplot object with Rubin-corrected limits.
 #' @export
 plot.dipmix_combined <- function(x, newdata = NULL, ...) {
@@ -179,5 +180,5 @@ plot.dipmix_combined <- function(x, newdata = NULL, ...) {
   grid <- combined_prediction_data(x, newdata)
   arguments <- list(...)
   if (original && is.null(arguments$trials)) arguments$trials <- attr(grid, "dipmix_trials")
-  do.call(conditional_plot, c(list(object = x, newdata = grid), arguments))
+  do.call(conditional_grid, c(list(object = x, newdata = grid), arguments))
 }

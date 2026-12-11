@@ -4,4 +4,10 @@
 *.dll
 *.tar.gz
 *.Rcheck/
+notes/
 .DS_Store
+inst/notes/
+docs/
+vignettes/.quarto/
+vignettes/*_files/
+vignettes/*_cache/

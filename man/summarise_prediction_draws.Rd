@@ -10,7 +10,7 @@ summarise_prediction_draws(draws, interval, level)
 \item{draws}{A draws by observations matrix, or a draws by observations by
 categories array from brms.}
 
-\item{interval}{Whether confidence limits are requested.}
+\item{interval}{Whether confidence limits are specified.}
 
 \item{level}{Interval probability.}
 }

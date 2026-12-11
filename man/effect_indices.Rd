@@ -9,7 +9,7 @@ effect_indices(labels, pars)
 \arguments{
 \item{labels}{Available coefficient names.}
 
-\item{pars}{Optional requested names.}
+\item{pars}{Optional specified names.}
 }
 \value{
 Selected integer positions.

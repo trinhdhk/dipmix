@@ -13,6 +13,9 @@ NULL
 #' limits use its Hessian and a normal approximation. They are not posterior
 #' summaries. TMB coefficient names follow the R design matrix, including
 #' `(Intercept)`.
+#' Ordinal fits instead include threshold intercepts `Intercept[k]`, with
+#' covariance transformed from the fitted threshold coordinates by the delta
+#' method. Categorical coefficient names include their response category.
 #'
 #' Combined fits retain the main fit's estimates when supplied and use the
 #' Rubin bootstrap variance \out{$T=W+(1+1/B)\,V_B$}, with approximate t limits.
@@ -26,13 +29,13 @@ NULL
 #'   FALSE is supported for TMB and combined fits.
 #' @param probs Two increasing interval probabilities strictly between zero and
 #'   one. Combined fits require symmetric probabilities.
-#' @param pars Optional coefficient names, in the requested order for TMB.
+#' @param pars Optional coefficient names, in the specified order for TMB.
 #' @param ... Further brms arguments. Unused for TMB and combined fits.
 #' @return A coefficient by summary matrix. Without a summary, a posterior
 #'   draws matrix for brms or a named estimate vector for TMB.
 #' @examples
 #' d <- simulate_dipmix(40, 4, seed = 12)
-#' fit <- dip(y ~ time + (1 + time | id), d, "id", "time",
+#' fit <- dipme(y ~ time + (1 + time | id), d, "id", "time",
 #'               weights = rep(1, nrow(d)), backend = "TMB")
 #' fixef(fit)
 #' fixef(fit, summary = FALSE)
@@ -40,14 +43,14 @@ NULL
 fixef.dipmix <- function(object, summary = TRUE, robust = FALSE,
                          probs = c(.025, .975), pars = NULL, ...) {
   if (object$backend == "brms")
-    return(brms::fixef(object$fit, summary = summary, robust = robust,
-                       probs = probs, pars = pars, ...))
+    return(knit_extraction(brms::fixef(object$fit, summary = summary, robust = robust,
+                       probs = probs, pars = pars, ...), "Fixed effects", enabled = summary))
   check_effect_arguments(summary, robust, probs, list(...))
-  p <- ncol(object$design$X)
-  estimate <- stats::setNames(object$fit$coefficients[seq_len(p)], colnames(object$design$X))
+  moments <- tmb_fixed_moments(object)
+  estimate <- moments$estimate
   index <- effect_indices(names(estimate), pars)
-  if (!summary) return(estimate[index])
-  effect_table(estimate[index], sqrt(diag(object$fit$vcov)[seq_len(p)])[index], probs)
+  if (!summary) return(knit_extraction(estimate[index], "Fixed effects", enabled = summary))
+  knit_extraction(effect_table(estimate[index], sqrt(diag(moments$covariance))[index], probs), "Fixed effects", enabled = summary)
 }
 
 #' @rdname fixef.dipmix
@@ -67,10 +70,11 @@ fixef.dipmix_combined <- function(object, summary = TRUE, robust = FALSE,
     # The component fits retain their full Hessian covariance matrices.
     estimates <- lapply(object$fits, fixef, summary = FALSE, pars = pars)
     if (!all(vapply(estimates, function(x) identical(names(x), names(estimates[[1L]])), logical(1))))
-      stop("Fixed effects must have the same coefficient names and order.")
+      dipmix_abort("Fixed effects must have the same coefficient names and order.")
     covariances <- lapply(object$fits, function(f) {
-      index <- match(names(estimates[[1L]]), colnames(f$design$X))
-      result <- f$fit$vcov[index, index, drop = FALSE]
+      moments <- tmb_fixed_moments(f)
+      index <- match(names(estimates[[1L]]), names(moments$estimate))
+      result <- moments$covariance[index, index, drop = FALSE]
       dimnames(result) <- list(names(estimates[[1L]]), names(estimates[[1L]]))
       result
     })
@@ -81,7 +85,7 @@ fixef.dipmix_combined <- function(object, summary = TRUE, robust = FALSE,
   if (summary) result <- effect_pool_table(pool, probs) else
     result <- if (object$backend == "brms") mix_posterior_draws(values) else pool$estimate
   attr(result, "rubin") <- pool
-  result
+  knit_extraction(result, "Fixed effects", enabled = summary)
 }
 
 #' @name ranef
@@ -96,7 +100,7 @@ NULL
 #' Bayesian fits use [brms::ranef()]. TMB returns the same summary arrangement:
 #' a list named by the grouping variable, containing subject by summary by
 #' coefficient arrays. Estimates are conditional modes of \out{$b_i$}.
-#' Standard errors use [TMB::sdreport()], including uncertainty from estimating
+#' Standard errors use [RTMB::sdreport()], including uncertainty from estimating
 #' fixed effects and covariance parameters. Normal limits approximate subject
 #' effect uncertainty; they do not describe variation across new subjects.
 #'
@@ -117,7 +121,7 @@ NULL
 #' @return A named list of arrays, or matrices of modes for unsummarised TMB fits.
 #' @examples
 #' d <- simulate_dipmix(40, 4, seed = 12)
-#' fit <- dip(y ~ time + (1 + time | id), d, "id", "time",
+#' fit <- dipme(y ~ time + (1 + time | id), d, "id", "time",
 #'               weights = rep(1, nrow(d)), backend = "TMB")
 #' ranef(fit)
 #' ranef(fit, summary = FALSE)
@@ -125,28 +129,28 @@ NULL
 ranef.dipmix <- function(object, summary = TRUE, robust = FALSE,
                          probs = c(.025, .975), pars = NULL, groups = NULL, ...) {
   if (object$backend == "brms")
-    return(brms::ranef(object$fit, summary = summary, robust = robust,
-                       probs = probs, pars = pars, groups = groups, ...))
+    return(knit_extraction(brms::ranef(object$fit, summary = summary, robust = robust,
+                       probs = probs, pars = pars, groups = groups, ...), "Random effects", enabled = summary))
   check_effect_arguments(summary, robust, probs, list(...))
-  if (!is.null(groups) && !object$id %in% groups) return(list())
+  if (!is.null(groups) && !object$id %in% groups) return(knit_extraction(list(), "Random effects", enabled = summary))
   labels <- colnames(object$design$Z)
   index <- effect_indices(labels, pars)
   estimate <- t(object$fit$modes)
   dimnames(estimate) <- list(object$weights$labels, labels)
   estimate <- estimate[, index, drop = FALSE]
-  if (!summary) return(stats::setNames(list(estimate), object$id))
+  if (!summary) return(knit_extraction(stats::setNames(list(estimate), object$id), "Random effects", enabled = summary))
   se <- object$fit$mode_se
   if (is.null(se)) {
     # Older saved fits did not store subject errors. Evaluate their existing
     # estimates again without optimisation, using the same weighted objective.
     obj <- make_tmb_object(object$specification)
     obj$fn(object$fit$coefficients)
-    report <- TMB::sdreport(obj, par.fixed = object$fit$coefficients)
+    report <- RTMB::sdreport(obj, par.fixed = object$fit$coefficients)
     se <- matrix(base::summary(report, "random")[, "Std. Error"], nrow = length(labels))
   }
   se <- t(se)[, index, drop = FALSE]
   result <- effect_array(estimate, se, probs)
-  stats::setNames(list(result), object$id)
+  knit_extraction(stats::setNames(list(result), object$id), "Random effects", enabled = summary)
 }
 
 #' @rdname ranef.dipmix
@@ -159,7 +163,7 @@ ranef.dipmix_combined <- function(object, summary = TRUE, robust = FALSE,
     ranef(object$reference, summary = TRUE, pars = pars, groups = groups)
   template <- if (is.null(reference)) values[[1L]] else reference
   if (!all(vapply(values, function(x) setequal(names(x), names(template)), logical(1))))
-    stop("Subject effects must describe the same groups.")
+    dipmix_abort("Subject effects must describe the same groups.")
   result <- corrected <- template
   for (group in names(template)) {
     labels <- dimnames(template[[group]])[[1L]]
@@ -169,10 +173,10 @@ ranef.dipmix_combined <- function(object, summary = TRUE, robust = FALSE,
     aligned <- lapply(values, function(x) {
       a <- x[[group]]
       if (!setequal(dimnames(a)[[1L]], labels) || !setequal(dimnames(a)[[3L]], coefficients))
-        stop("Subject effects require the same subject and coefficient labels.")
+        dipmix_abort("Subject effects require the same subject and coefficient labels.")
       a[labels, , coefficients, drop = FALSE]
     })
-    names <- as.vector(outer(labels, coefficients, paste, sep = ":"))
+    names <- as.vector(outer(labels, coefficients, function(a, b) sprintf("%s:%s", a, b)))
     estimates <- lapply(aligned, function(a) stats::setNames(as.vector(a[, "Estimate", , drop = FALSE]), names))
     variances <- lapply(aligned, function(a) stats::setNames(as.vector(a[, "Est.Error", , drop = FALSE])^2, names))
     centre <- if (is.null(reference)) NULL else stats::setNames(
@@ -197,7 +201,7 @@ ranef.dipmix_combined <- function(object, summary = TRUE, robust = FALSE,
     }
   }
   attr(result, "rubin") <- corrected
-  result
+  knit_extraction(result, "Random effects", enabled = summary)
 }
 
 #' Check effect summary choices
@@ -210,26 +214,26 @@ ranef.dipmix_combined <- function(object, summary = TRUE, robust = FALSE,
 #' @keywords internal
 check_effect_arguments <- function(summary, robust, probs, arguments, combined = FALSE) {
   if (!is.logical(summary) || length(summary) != 1L || is.na(summary))
-    stop("summary must be TRUE or FALSE.")
-  if (!identical(robust, FALSE)) stop("TMB and combined effects require robust = FALSE.")
+    dipmix_abort("summary must be TRUE or FALSE.")
+  if (!identical(robust, FALSE)) dipmix_abort("TMB and combined effects require robust = FALSE.")
   if (!is.numeric(probs) || length(probs) != 2L || any(!is.finite(probs)) ||
       probs[1L] <= 0 || probs[2L] >= 1 || probs[1L] >= probs[2L])
-    stop("probs must give two increasing probabilities between zero and one.")
+    dipmix_abort("probs must give two increasing probabilities between zero and one.")
   if (combined && (probs[1L] >= .5 || abs(sum(probs)-1) > 1e-8))
-    stop("Combined effects require symmetric probabilities.")
-  if (length(arguments)) stop("No further TMB or combined effect arguments are supported.")
+    dipmix_abort("Combined effects require symmetric probabilities.")
+  if (length(arguments)) dipmix_abort("No further TMB or combined effect arguments are supported.")
   invisible(NULL)
 }
 
 #' Select effect coefficients by name
 #' @param labels Available coefficient names.
-#' @param pars Optional requested names.
+#' @param pars Optional specified names.
 #' @return Selected integer positions.
 #' @keywords internal
 effect_indices <- function(labels, pars) {
   if (is.null(pars)) return(seq_along(labels))
   if (!is.character(pars) || !length(pars) || anyNA(pars) || anyDuplicated(pars) ||
-      !all(pars %in% labels)) stop("pars must name distinct fitted coefficients.")
+      !all(pars %in% labels)) dipmix_abort("pars must name distinct fitted coefficients.")
   match(pars, labels)
 }
 
@@ -242,7 +246,7 @@ effect_indices <- function(labels, pars) {
 effect_table <- function(estimate, se, probs) {
   result <- cbind(Estimate = estimate, Est.Error = se,
     estimate + stats::qnorm(probs[1L])*se, estimate + stats::qnorm(probs[2L])*se)
-  colnames(result)[3:4] <- paste0("Q", format(100*probs, trim = TRUE))
+  colnames(result)[3:4] <- sprintf("Q%s", label_text(format(100*probs, trim = TRUE)))
   result
 }
 
@@ -253,7 +257,7 @@ effect_table <- function(estimate, se, probs) {
 #' @keywords internal
 effect_pool_table <- function(pool, probs) {
   result <- rubin_table(pool, diff(probs))[, c("Estimate", "Est.Error", "Lower", "Upper"), drop = FALSE]
-  colnames(result)[3:4] <- paste0("Q", format(100*probs, trim = TRUE))
+  colnames(result)[3:4] <- sprintf("Q%s", label_text(format(100*probs, trim = TRUE)))
   result
 }
 
@@ -283,16 +287,47 @@ effect_array <- function(estimate, se, probs) {
 #' @export
 vcov.dipmix <- function(object, full = FALSE, ...) {
   if (object$backend == "brms") {
-    if (!identical(full, FALSE)) stop("full is supported only for TMB covariance matrices.")
-    return(stats::vcov(object$fit, ...))
+    if (!identical(full, FALSE)) dipmix_abort("full is supported only for TMB covariance matrices.")
+    return(knit_extraction(stats::vcov(object$fit, ...), "Covariance of estimates or predictions"))
   }
-  if (!is.logical(full) || length(full) != 1L || is.na(full)) stop("full must be TRUE or FALSE.")
-  if (length(list(...))) stop("No further TMB covariance arguments are supported.")
-  index <- if (full) seq_along(object$fit$coefficients) else seq_len(ncol(object$design$X))
+  if (!is.logical(full) || length(full) != 1L || is.na(full)) dipmix_abort("full must be TRUE or FALSE.")
+  if (length(list(...))) dipmix_abort("No further TMB covariance arguments are supported.")
+  if (!full) return(knit_extraction(tmb_fixed_moments(object)$covariance, "Covariance of estimates or predictions"))
+  index <- seq_along(object$fit$coefficients)
   labels <- tmb_parameter_names(object)[index]
   result <- object$fit$vcov[index, index, drop = FALSE]
   dimnames(result) <- list(labels, labels)
-  result
+  knit_extraction(result, "Covariance of estimates or predictions")
+}
+
+#' Recover regression and ordinal intercept moments
+#' @param object A fitted TMB model.
+#' @return Named fixed estimates and their covariance in statistical units.
+#' @keywords internal
+tmb_fixed_moments <- function(object) {
+  parameters <- object$fit$coefficients
+  p <- ncol(object$design$X)
+  index <- seq_len(p)
+  estimate <- stats::setNames(parameters[index],colnames(object$design$X))
+  J <- diag(length(parameters))[index,,drop=FALSE]
+  if (object$design$family_code %in% 20:23) {
+    positions <- which(names(parameters)=="threshold")
+    coordinates <- parameters[positions]
+    thresholds <- .ordinal_thresholds(coordinates,object$design$family_code)
+    derivative <- diag(length(positions))
+    if (object$design$family_code==20L) {
+      derivative[,] <- 0
+      derivative[lower.tri(derivative,diag=TRUE)] <- 1
+      derivative <- sweep(derivative,2L,c(1,exp(coordinates[-1L])),"*")
+    }
+    threshold_J <- matrix(0,length(positions),length(parameters))
+    threshold_J[,positions] <- derivative
+    J <- rbind(threshold_J,J)
+    estimate <- c(stats::setNames(thresholds,sprintf("Intercept[%s]", label_text(seq_along(positions)))),estimate)
+  }
+  covariance <- J %*% object$fit$vcov %*% t(J)
+  dimnames(covariance) <- list(names(estimate),names(estimate))
+  list(estimate=estimate,covariance=covariance)
 }
 
 #' Count measurements in a double weighted model

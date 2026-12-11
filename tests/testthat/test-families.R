@@ -12,7 +12,7 @@ test_that("TMB observation densities agree with independent R densities", {
         if (name == "beta") seq(.15,.8,length.out=12) else seq(.3,2.5,length.out=12)
     if (name %in% c("hurdle_gamma", "hurdle_lognormal")) y[c(1,5,9)] <- 0
     d <- data.frame(id=rep(1:3,each=4),time=rep(0:3,3),y=y,w=seq(1,3,length.out=12),n=5)
-    spec <- dip(y~time+(1|id),d,"id","time","w",family=dipmix_family(name),
+    spec <- dipme(y~time+(1|id),d,"id","time","w",family=dipmix_family(name),
                    trials=if(name=="binomial") "n" else NULL,backend="TMB",prepare=TRUE)
     s <- spec$specification
     s$parameters$beta <- c(.15,.08)
@@ -22,7 +22,7 @@ test_that("TMB observation densities agree with independent R densities", {
     s$parameters$log_shape <- log(2.4)
     s$parameters$log_nu <- log(4)
     s$parameters$extra_logit <- qlogis(.25)
-    obj <- TMB::MakeADFun(s$data,s$parameters,DLL="dipmix",silent=TRUE)
+    obj <- dipmix:::make_tmb_object(s,random=NULL,map=list())
     actual <- obj$fn(obj$par)
     eta <- .15 + .08*d$time + c(-.2,.1,.3)[d$id]
     mu <- spec$family$linkinv(eta)
@@ -54,48 +54,48 @@ test_that("brms response families retain normalised double weights", {
                   n=5,p=seq(.9,.5,length.out=16))
   continuous <- list(brms::student(),stats::Gamma(link="log"),brms::lognormal(),brms::weibull(),brms::exponential())
   for (family in continuous) {
-    s <- dip(y~time+(1|id),d,"id","time",probability="p",family=family,prepare=TRUE)
+    s <- dipme(y~time+(1|id),d,"id","time",probability="p",family=family,prepare=TRUE)
     expect_equal(as.numeric(s$specification$stan_data$weights),s$weights$observation)
     expect_equal(tolower(s$family$family),tolower(family$family))
   }
   d$y <- rep(0:3,4)
   for (family in list(brms::negbinomial(),brms::zero_inflated_poisson(),brms::hurdle_poisson()))
-    expect_s3_class(dip(y~time+(1|id),d,"id","time",probability="p",family=family,prepare=TRUE),"dipmix_spec")
-  b <- dip(y|trials(n)~time+(1|id),d,"id","time",probability="p",family=binomial(),prepare=TRUE)
+    expect_s3_class(dipme(y~time+(1|id),d,"id","time",probability="p",family=family,prepare=TRUE),"dipmix_spec")
+  b <- dipme(y|trials(n)~time+(1|id),d,"id","time",probability="p",family=binomial(),prepare=TRUE)
   expect_equal(as.numeric(b$specification$stan_data$trials),rep(5,16))
-  b <- dip(y~time+(1|id),d,"id","time",probability="p",family=binomial(),trials="n",prepare=TRUE)
+  b <- dipme(y~time+(1|id),d,"id","time",probability="p",family=binomial(),trials="n",prepare=TRUE)
   expect_equal(as.numeric(b$specification$stan_data$trials),rep(5,16))
   d$y <- seq(.1,.9,length.out=16)
-  expect_s3_class(dip(y~time+(1|id),d,"id","time",probability="p",family=brms::Beta(),prepare=TRUE),"dipmix_spec")
+  expect_s3_class(dipme(y~time+(1|id),d,"id","time",probability="p",family=brms::Beta(),prepare=TRUE),"dipmix_spec")
   d$y <- factor(rep(c("low","middle","high","low"),4),ordered=TRUE)
-  expect_s3_class(dip(y~time+(1|id),d,"id","time",probability="p",family=brms::cumulative(),prepare=TRUE),"dipmix_spec")
+  expect_s3_class(dipme(y~time+(1|id),d,"id","time",probability="p",family=brms::cumulative(),prepare=TRUE),"dipmix_spec")
   d$y <- factor(d$y,ordered=FALSE)
-  cat <- dip(y~time+(1|id),d,"id","time",probability="p",family=brms::categorical(),prepare=TRUE)
+  cat <- dipme(y~time+(1|id),d,"id","time",probability="p",family=brms::categorical(),prepare=TRUE)
   expect_length(cat$specification$subject_blocks,2)
   expect_match(cat$specification$code,"std_normal_lpdf(z_2[1][i])",fixed=TRUE)
   # Auxiliary predictors can have their own subject effects, using the same
   # recruitment weights and a shared covariance within each Gaussian block.
   d$y <- seq(.2,2,length.out=16)
-  s <- dip(brms::bf(y~time+(1|id),sigma~time+(1|id)),d,"id","time",
+  s <- dipme(brms::bf(y~time+(1|id),sigma~time+(1|id)),d,"id","time",
                probability="p",family=brms::student(),prepare=TRUE)
   expect_length(s$specification$subject_blocks,2)
 })
 
 test_that("family links, trial counts and response ranges are checked", {
   d <- data.frame(id=rep(1:3,each=4),time=rep(0:3,3),y=rep(0:3,3),p=.8,n=5)
-  f <- dip(y|trials(n)~time+(1|id),d,"id","time",probability="p",family=binomial(),backend="TMB",prepare=TRUE)
+  f <- dipme(y|trials(n)~time+(1|id),d,"id","time",probability="p",family=binomial(),backend="TMB",prepare=TRUE)
   expect_equal(f$specification$data$trials,rep(5,12))
   expect_equal(dipmix_family("nbinom2")$family,"negbinomial")
   expect_equal(dipmix_family("gamma")$family,"Gamma")
   expect_error(dipmix_family("unknown"),"Unknown")
-  expect_error(dip(y~time+(1|id),d,"id","time",probability="p",family=dipmix_family("beta"),backend="TMB",prepare=TRUE),"between")
-  expect_error(dip(y~time+(1|id),d,"id","time",probability="p",family=dipmix_family("Gamma"),backend="TMB",prepare=TRUE),"positive")
-  expect_error(dip(y~time+(1|id),d,"id","time",probability="p",trials=rep(1.5,12),backend="TMB",prepare=TRUE),"integers")
-  expect_error(dip(y~time+(1|id),d,"id","time",probability="p",family=Gamma(),backend="TMB",prepare=TRUE),"supports links")
+  expect_error(dipme(y~time+(1|id),d,"id","time",probability="p",family=dipmix_family("beta"),backend="TMB",prepare=TRUE),"between")
+  expect_error(dipme(y~time+(1|id),d,"id","time",probability="p",family=dipmix_family("Gamma"),backend="TMB",prepare=TRUE),"positive")
+  expect_error(dipme(y~time+(1|id),d,"id","time",probability="p",trials=rep(1.5,12),backend="TMB",prepare=TRUE),"integers")
+  expect_error(dipme(y~time+(1|id),d,"id","time",probability="p",family=Gamma(),backend="TMB",prepare=TRUE),"supports links")
   for (link in c("logit","probit","cloglog","cauchit")) {
     d$y <- rep(0:1,6)
-    f <- dip(y~time+(1|id),d,"id","time",probability="p",family=dipmix_family("bernoulli",link),backend="TMB",prepare=TRUE)
-    obj <- TMB::MakeADFun(f$specification$data,f$specification$parameters,DLL="dipmix",silent=TRUE)
+    f <- dipme(y~time+(1|id),d,"id","time",probability="p",family=dipmix_family("bernoulli",link),backend="TMB",prepare=TRUE)
+    obj <- dipmix:::make_tmb_object(f$specification,random=NULL,map=list())
     actual <- obj$fn(obj$par)
     eta <- as.vector(f$specification$data$X %*% f$specification$parameters$beta)
     expected <- -sum(f$weights$observation*dbinom(d$y,1,f$family$linkinv(eta),log=TRUE)) -
@@ -121,18 +121,20 @@ test_that("sampled non-Gaussian brms fits support prediction", {
   d <- data.frame(id=rep(1:25,each=4),time=rep(0:3,25),p=.8)
   b <- rnorm(25,sd=.3)
   d$y <- rnbinom(100,mu=exp(.4+.15*d$time+b[d$id]),size=3)
-  f <- dip(y~time+(1|id),d,"id","time",probability="p",family=brms::negbinomial(),
+  f <- dipme(y~time+(1|id),d,"id","time",probability="p",family=brms::negbinomial(),
                chains=2,cores=2,iter=400,warmup=200,seed=51,refresh=0)
   expect_true(all(predict(f)>0))
   expect_equal(dim(posterior_predict(f)),c(400L,100L))
   d$y <- factor(sample(c("a","b","c"),100,TRUE))
-  f <- dip(y~time+(1|id),d,"id","time",probability="p",family=brms::categorical(),
+  f <- dipme(y~time+(1|id),d,"id","time",probability="p",family=brms::categorical(),
                chains=2,cores=2,iter=400,warmup=200,seed=52,refresh=0)
   p <- predict(f)
   expect_equal(dim(p),c(100L,3L))
   expect_equal(rowSums(p),rep(1,100),tolerance=1e-10)
   expect_equal(dim(predict(f,interval="confidence")),c(100L,3L,3L))
-  expect_s3_class(conditional_plot(f,data.frame(time=0:3),category=1),"ggplot")
+  expect_s3_class(conditional_effects(f, newdata = data.frame(time = 0:3), category = 1),"ggplot")
+  expect_equal(conditional_effects(f, newdata = data.frame(time = 0:3),
+    category = 1, plot = FALSE), conditional_effects(f, newdata = data.frame(time = 0:3), category = 1)$data)
 })
 
 
@@ -164,7 +166,7 @@ ys$hurdle_gamma <- ifelse(runif(400)<.25,0,rgamma(400,shape=4,scale=mu/4))
 ys$hurdle_lognormal <- ifelse(runif(400)<.25,0,rlnorm(400,eta,.35))
 for (name in names(ys)) {
  d$y <- ys[[name]]
- f <- dip(y~time+(1|id),d,"id","time",probability="p",backend="TMB",
+ f <- dipme(y~time+(1|id),d,"id","time",probability="p",backend="TMB",
              family=dipmix_family(name),trials=if(name=="binomial") "n" else NULL)
  expect_equal(f$fit$opt$convergence, 0L, info=name)
  expect_true(f$fit$pdHess, info=name)
@@ -197,11 +199,11 @@ for (name in names(ys)) {
    adapter <- as_brmsfit(f,draws=draws,seed=930)
    grid <- data.frame(time=c(0,1),n=c(5,5))
    actual <- brms::posterior_epred(adapter,newdata=grid,re_formula=NA)
-   X <- dipmix:::prediction_design(f,grid)$X
+   X <- dipmix:::.prediction_design(f,grid)$X
    values <- t(vapply(seq_len(nrow(draws)),function(i) {
      parameters <- stats::setNames(draws[i,],names(f$fit$coefficients))
      eta <- as.vector(X%*%parameters[seq_len(ncol(X))])
-     dipmix:::tmb_response(f,eta,rep(5,nrow(grid)),parameters)
+     dipmix:::.tmb_response(f,eta,rep(5,nrow(grid)),parameters)
    },numeric(nrow(grid))))
    expect_equal(unname(colMeans(actual)),unname(colMeans(values)),tolerance=1e-9,info=name)
    expect_equal(unname(cov(actual)),unname(cov(values)),tolerance=1e-9,info=name)
@@ -251,4 +253,14 @@ for (name in names(ys)) {
  }
 }
 
+})
+
+test_that("portable declarations retain dipmix's response parameterisation", {
+  source <- structure(list(family = "student_t", link = "identity"), class = "family_spec")
+  expect_identical(class(dipmix_family(source)), "family_spec")
+  expect_identical(dipmix_family(source, link = "log")$link, "log")
+  source$family <- "skew_normal"
+  expect_error(dipmix_family(source), "response mean and SD")
+  expect_identical(dipmix_family("skew_normal")$parameterisation, "mean_sd")
+  expect_identical(class(dipmix_prior())[1L], "prior_spec")
 })

@@ -1,31 +1,30 @@
 #' Summarise a double weighted fit
 #'
-#' Bayesian fits contain the usual brms summary. TMB summaries contain
-#' `model$fixed` with brms-style interval columns, `model$coefficients$cond`
-#' with glmmTMB-style Wald statistics, `model$random` with standard deviations
-#' and correlations, and `model$dispersion` with family parameter estimates.
-#' Standard errors use the likelihood Hessian and delta method. Limits use a
-#' normal approximation. TMB summaries report optimisation checks rather than
-#' MCMC diagnostics. Weight effective sample sizes describe the weights only.
+#' Reports regression coefficients, subject effects and family parameters.
+#' TMB intervals use approximate standard errors from the fitted likelihood.
+#' Bayesian summaries include sampling diagnostics. Effective sample sizes for
+#' the weights measure how concentrated the weights are.
 #' @param object A fitted dipmix model.
 #' @param prob Interval probability, as in the brms summary; defaults to 0.95.
 #' @param probs Optional two interval probabilities, as in [fixef.dipmix()].
 #'   Supply this instead of `prob`. brms summaries require symmetric limits.
 #' @param ... Further arguments to the brms summary. Unused for TMB.
+#' @param priors Prior tables are available through `object$priors` and are
+#'   omitted from the printed summary.
 #' @return A `summary.dipmix` object with statistical tables, weight information
 #'   and convergence results. [print.summary.dipmix()] prints labelled sections.
 #' @export
-summary.dipmix <- function(object, prob = .95, probs = NULL, ...) {
-  if (inherits(object, "dipmix_template")) stop("Fit the template with mix() before calculating model summaries.")
-  if (!is.null(probs) && !missing(prob)) stop("Supply prob or probs, not both.")
+summary.dipmix <- function(object, prob = .95, probs = NULL, ..., priors = FALSE) {
+  if (inherits(object, "dipmix_template")) dipmix_abort("Fit the template with mix() before calculating model summaries.")
+  if (!is.null(probs) && !missing(prob)) dipmix_abort("Supply prob or probs, not both.")
   if (is.null(probs)) {
     check_prediction(NA, prob)
     probs <- c((1-prob)/2, (1+prob)/2)
   }
   check_effect_arguments(TRUE, FALSE, probs, list())
   if (object$backend == "brms" && abs(sum(probs)-1) > 1e-8)
-    stop("brms summaries require symmetric probabilities.")
-  result <- if (object$backend == "brms") summary(object$fit, prob = diff(probs), ...) else {
+    dipmix_abort("brms summaries require symmetric probabilities.")
+  result <- if (object$backend == "brms") summary(object$fit, prob = diff(probs), priors = FALSE, ...) else {
     fixed <- fixef(object, probs = probs, ...)
     # Give both the brms-style interval table and the familiar glmmTMB Wald
     # table. Neither contains sampling diagnostics: TMB estimates a likelihood.
@@ -45,7 +44,8 @@ summary.dipmix <- function(object, prob = .95, probs = NULL, ...) {
          family = object$family$family, link = object$family$link)
   }
   structure(list(model = result, backend = object$backend,
-                 formula = object$formula, normalisation = object$weights$normalisation,
+                 formula = object$formula, priors = dipmix_saved_priors(object),
+                 normalisation = object$weights$normalisation,
                  mean_subject_weight = mean(object$weights$subject_raw),
                  ess = object$weights$ess, subjects = length(object$weights$labels),
                  observations = nrow(object$data)), class = "summary.dipmix")
@@ -74,9 +74,9 @@ print.summary.dipmix <- function(x, digits = 3, ...) {
   cat(x$subjects, "subjects;", x$observations, "measurements\n")
   mean_weight <- if (is.null(x$mean_subject_weight)) x$normalisation else x$mean_subject_weight
   cat("Mean subject weight:", format(mean_weight), "\n")
-  cat("Effective sample sizes:", paste(names(x$ess), round(x$ess, 1), collapse = "; "), "\n")
+  cat("Effective sample sizes:", collapse_text(sprintf_text("%s %s", names(x$ess), round(x$ess, 1)), "; "), "\n")
   if (x$backend == "brms") print(x$model, digits = digits, ...) else {
-    cat("Estimation: maximum weighted likelihood (Laplace approximation)\n")
+    cat("Estimation: maximum weighted likelihood (RTMB; Laplace approximation)\n")
     print_tmb_sections(x$model, x$subjects, digits, ...)
     cat("\nOptimisation convergence:", x$model$convergence,
         "; positive definite Hessian:", x$model$positive_definite,
@@ -121,16 +121,16 @@ print.dipmix_spec <- function(x, ...) {
 #' @return With `simulate = TRUE`, a draws by observation matrix or array.
 #'   Otherwise a numeric vector, or a matrix with fitted values and interval limits.
 #'   For brms category probabilities, returns an observation by category matrix,
-#'   or an observation by category by summary array when intervals are requested.
+#'   or an observation by category by summary array when intervals are specified.
 #' @export
 predict.dipmix <- function(object, newdata = NULL, re_formula = NA,
                            type = c("response", "link"),
                            interval = c("none", "confidence"), level = .95, trials = NULL,
                            simulate = FALSE, ...) {
-  if (inherits(object, "dipmix_template")) stop("Fit the template with mix() before calculating predictions.")
+  if (inherits(object, "dipmix_template")) dipmix_abort("Fit the template with mix() before calculating predictions.")
   type <- match.arg(type)
   interval <- match.arg(interval)
-  if (!is.logical(simulate) || length(simulate) != 1L || is.na(simulate)) stop("simulate must be TRUE or FALSE.")
+  if (!is.logical(simulate) || length(simulate) != 1L || is.na(simulate)) dipmix_abort("simulate must be TRUE or FALSE.")
   if (simulate) return(if (type == "response")
     posterior_predict(object, newdata = newdata, re_formula = re_formula, trials = trials, ...) else
     posterior_linpred(object, newdata = newdata, re_formula = re_formula, trials = trials, ...))
@@ -142,13 +142,16 @@ predict.dipmix <- function(object, newdata = NULL, re_formula = NA,
       brms::posterior_linpred(object$fit, newdata = newdata, re_formula = re_formula, ...)
     return(summarise_prediction_draws(draws, interval, level))
   }
-  if (length(list(...))) stop("TMB predictions do not accept further arguments.")
+  if (length(list(...))) dipmix_abort("TMB predictions do not accept further arguments.")
   moments <- tmb_prediction_moments(object, newdata, re_formula, type, interval != "none")
   if (interval == "none") return(moments$mean)
   se <- sqrt(moments$variance)
   z <- stats::qnorm((1 + level) / 2)
-  cbind(fit = moments$mean, lower = moments$inverse(moments$estimate - z*se),
+  result <- cbind(fit = as.vector(moments$mean), lower = moments$inverse(moments$estimate - z*se),
         upper = moments$inverse(moments$estimate + z*se))
+  if (!is.null(dim(moments$mean))) result <- array(result,
+    c(dim(moments$mean),3L),dimnames=c(dimnames(moments$mean),list(c("fit","lower","upper"))))
+  result
 }
 
 #' Check prediction choices
@@ -158,9 +161,9 @@ predict.dipmix <- function(object, newdata = NULL, re_formula = NA,
 #' @keywords internal
 check_prediction <- function(re_formula, level) {
   if (!(is.null(re_formula) || (length(re_formula) == 1L && is.na(re_formula))))
-    stop("re_formula must be NULL or NA.")
+    dipmix_abort("re_formula must be NULL or NA.")
   if (length(level) != 1L || !is.numeric(level) || !is.finite(level) || level <= 0 || level >= 1)
-    stop("level must lie strictly between zero and one.")
+    dipmix_abort("level must lie strictly between zero and one.")
   invisible(NULL)
 }
 
@@ -169,7 +172,7 @@ check_prediction <- function(re_formula, level) {
 #' @param newdata Prediction data.
 #' @return Fixed and subject design matrices.
 #' @keywords internal
-prediction_design <- function(object, newdata) {
+.prediction_design <- function(object, newdata) {
   d <- object$design
   fixed <- stats::model.frame(d$fixed_terms, newdata, xlev = d$fixed_levels,
                              na.action = stats::na.fail)
@@ -177,8 +180,13 @@ prediction_design <- function(object, newdata) {
                               na.action = stats::na.fail)
   X <- stats::model.matrix(d$fixed_terms, fixed, contrasts.arg = d$fixed_contrasts)
   Z <- stats::model.matrix(d$random_terms, random, contrasts.arg = d$random_contrasts)
+  if (d$family_code %in% 20:23) X <- X[,colnames(X) != "(Intercept)",drop=FALSE]
+  if (d$family_code == 24L) {
+    X <- .category_design(X,d$category$nonreference)
+    Z <- .category_design(Z,d$category$nonreference)
+  }
   if (!identical(colnames(X), colnames(d$X)) || !identical(colnames(Z), colnames(d$Z)))
-    stop("Prediction coefficients do not agree with the fitted model.")
+    dipmix_abort("Prediction coefficients do not agree with the fitted model.")
   list(X = X, Z = Z)
 }
 
@@ -315,36 +323,26 @@ posterior_linpred.dipmix <- function(object, transform = FALSE, newdata = NULL,
 #' @return Invisibly, NULL, or an error for likelihood fits.
 #' @keywords internal
 require_bayesian <- function(object) {
-  if (object$backend != "brms") stop("Posterior methods require a Bayesian brms fit.")
+  if (object$backend != "brms") dipmix_abort("Posterior methods require a Bayesian brms fit.")
   invisible(NULL)
 }
 
-#' Plot a predicted trajectory at chosen covariate values
-#'
-#' Supply a prediction grid with all needed predictors. Limits describe the
-#' expected response, not individual future observations. This uses zero subject
-#' effects unless `re_formula = NULL` is chosen for a Bayesian fit.
-#' @param object A fitted dipmix model.
-#' @param newdata Data frame giving the desired predictor combinations.
-#' @param x Name of the horizontal axis variable, usually measurement time.
-#' @param group Optional column name for separate curves.
-#' @param re_formula NA for zero subject effects, NULL for fitted subject effects.
-#' @param level Interval probability.
-#' @param category Category name or position when plotting brms category probabilities.
-#' @param ... Further arguments to predict.dipmix.
-#' @return A ggplot object, whose data contain fitted values and limits.
-#' @export
-conditional_plot <- function(object, newdata, x = object$time, group = NULL,
-                             re_formula = NA, level = .95, category = NULL, ...) {
-  if (!requireNamespace("ggplot2", quietly = TRUE)) stop("Install ggplot2 to plot trajectories.")
-  if (!all(c(x, group) %in% names(newdata))) stop("x and group must name prediction columns.")
+# Plot the expected response and its interval at supplied covariate values.
+conditional_grid <- function(object, newdata, x = object$time, group = NULL,
+                              re_formula = NA, level = .95, category = NULL,
+                              ..., plot = TRUE) {
+  if (!is.logical(plot) || length(plot) != 1L || is.na(plot)) {
+    dipmix_abort("plot must be TRUE or FALSE.")
+  }
+  if (plot && !requireNamespace("ggplot2", quietly = TRUE)) dipmix_abort("Install ggplot2 to plot trajectories.")
+  if (!all(c(x, group) %in% names(newdata))) dipmix_abort("x and group must name prediction columns.")
   pr <- stats::predict(object, newdata, re_formula = re_formula,
                        interval = "confidence", level = level, ...)
   if (length(dim(pr)) == 3L) {
-    if (is.null(category)) stop("Choose a category to plot its predicted probability.")
+    if (is.null(category)) dipmix_abort("Choose a category to plot its predicted probability.")
     if (is.character(category)) category <- match(category, dimnames(pr)[[2L]])
     if (length(category) != 1L || is.na(category) || category < 1 || category > dim(pr)[2L])
-      stop("Choose an observed response category by name or position.")
+      dipmix_abort("Choose an observed response category by name or position.")
     pr <- matrix(pr[, category, ], nrow = nrow(newdata), dimnames = list(NULL, c("fit", "lower", "upper")))
   }
   d <- cbind(newdata, as.data.frame(pr))
@@ -352,6 +350,7 @@ conditional_plot <- function(object, newdata, x = object$time, group = NULL,
   # by geom_line; the original grid is retained in the returned plot data.
   d$.dipmix_x <- d[[x]]
   d$.dipmix_curve <- if (is.null(group)) factor("Trajectory") else factor(d[[group]])
+  if (!plot) return(d)
   ggplot2::ggplot(d, ggplot2::aes(x = .data$.dipmix_x, y = .data$fit,
                                 colour = .data$.dipmix_curve, fill = .data$.dipmix_curve)) +
     ggplot2::geom_ribbon(ggplot2::aes(ymin = .data$lower, ymax = .data$upper),
@@ -370,12 +369,14 @@ conditional_plot <- function(object, newdata, x = object$time, group = NULL,
 #' @return Means, estimates and variances on the interval scale, and its inverse.
 #' @keywords internal
 tmb_prediction_moments <- function(object, newdata, re_formula, type, uncertainty = TRUE) {
-  m <- prediction_design(object, newdata)
+  m <- .prediction_design(object, newdata)
+  if (object$design$family_code %in% 20:24)
+    return(.category_prediction_moments(object,newdata,m,re_formula,type,uncertainty))
   p <- ncol(m$X)
   eta <- as.vector(m$X %*% object$fit$coefficients[seq_len(p)])
   if (is.null(re_formula)) {
     index <- match(as.character(newdata[[object$id]]), object$weights$labels)
-    if (length(index) != nrow(newdata) || anyNA(index)) stop("Conditional predictions require known subjects.")
+    if (length(index) != nrow(newdata) || anyNA(index)) dipmix_abort("Conditional predictions require known subjects.")
     eta <- eta + rowSums(m$Z * t(object$fit$modes[, index, drop = FALSE]))
   }
   trial_counts <- attr(newdata, "dipmix_trials")
@@ -385,18 +386,23 @@ tmb_prediction_moments <- function(object, newdata, re_formula, type, uncertaint
   # on sigma and zero-inflated means also depend on the mixing probability.
   response <- function(parameters) {
     predictor <- eta + as.vector(m$X %*% (parameters[seq_len(p)] - object$fit$coefficients[seq_len(p)]))
-    if (type == "link") predictor else tmb_response(object, predictor, trial_counts, parameters)
+    if (type == "link") predictor else .tmb_response(object, predictor, trial_counts, parameters)
   }
   mean <- response(object$fit$coefficients)
   if (!uncertainty) return(list(mean = mean))
-  if (is.null(re_formula)) stop("TMB confidence intervals require re_formula = NA.")
+  if (is.null(re_formula)) dipmix_abort("TMB confidence intervals require re_formula = NA.")
   code <- object$design$family_code
   # Work on a scale that keeps interval limits inside the response mean range.
-  bounded <- type == "response" && code %in% c(2L, 6L)
+  bounded <- type == "response" && code %in% c(2L, 6L,17:19)
   positive <- type == "response" && (code %in% c(1L, 4L, 5L, 7:15) || object$family$link == "log")
-  transform <- if (bounded) function(x) stats::qlogis(x / if (code == 2L) trial_counts else 1) else
+  transform <- if (bounded) function(x) {
+    maximum <- if (code %in% c(2L,17:19)) trial_counts else rep(1,length(x))
+    result <- stats::qlogis(x/pmax(maximum,1))
+    result[maximum==0] <- 0
+    result
+  } else
     if (positive) log else identity
-  inverse <- if (bounded) function(x) stats::plogis(x) * if (code == 2L) trial_counts else 1 else
+  inverse <- if (bounded) function(x) stats::plogis(x) * if (code %in% c(2L,17:19)) trial_counts else 1 else
     if (positive) exp else identity
   # Central differences give the derivative of each transformed mean. TMB's
   # covariance includes associations between fixed effects and dispersions.
@@ -433,8 +439,8 @@ tmb_group_summary <- function(object, moments, probs) {
     result <- effect_pool_table(selected, probs)
   }
   labels <- sub("^\\(Intercept\\)$", "Intercept", colnames(object$design$Z))
-  rownames(result) <- c(paste0("sd(", labels, ")"),
-    if (nrow(pairs)) paste0("cor(", labels[pairs[,1L]], ",", labels[pairs[,2L]], ")"))
+  rownames(result) <- c(sprintf("sd(%s)", label_text(labels)),
+    if (nrow(pairs)) sprintf_text("cor(%s,%s)", labels[pairs[,1L]], labels[pairs[,2L]], .minimum = 1L))
   result
 }
 
@@ -444,11 +450,11 @@ tmb_group_summary <- function(object, moments, probs) {
 #' @keywords internal
 tmb_family_moments <- function(object) {
   table <- object$fit$report
-  table <- table[rownames(table) %in% c("sigma", "shape", "nu", "extra"), , drop = FALSE]
+  table <- table[rownames(table) %in% c("sigma", "shape", "nu", "extra", "alpha"), , drop = FALSE]
   labels <- rownames(table)
-  # Use the usual response-family names rather than the shared C++ names.
-  labels[labels == "extra"] <- if (object$design$family_code %in% c(10L,11L)) "zi" else "hu"
-  if (object$design$family_code == 6L) labels[labels == "shape"] <- "phi"
+  # Use the usual response-family names rather than the shared likelihood names.
+  labels[labels == "extra"] <- if (object$design$family_code %in% c(10L,11L,18L,19L)) "zi" else "hu"
+  if (object$design$family_code %in% c(6L,17L,19L)) labels[labels == "shape"] <- "phi"
   list(estimate = stats::setNames(table[, "Estimate"], labels),
        variance = stats::setNames(table[, "Std. Error"]^2, labels))
 }
