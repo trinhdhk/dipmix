@@ -4,5 +4,5 @@
 *.dll
 *.tar.gz
 *.Rcheck/
-inst/notes/
+notes/
 .DS_Store
