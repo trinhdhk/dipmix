@@ -28,6 +28,16 @@ test_that("TMB combined estimates, predictions and plots use corrected variances
   b <- dipme(y~time+(1|id),d,"id","time",weights=rep(1,nrow(d)),backend="TMB")
   fit <- combine(a,b)
   expect_s3_class(fit,"dipmix_combined")
+  weak <- b
+  weak$fit$pdHess <- FALSE
+  expect_error(combine(a, b, weak, on_bad_hessian = "error"),
+    class = "dipmix_hessian_error")
+  expect_error(combine(list(a, b, weak), on_bad_hessian = "error"),
+    class = "dipmix_hessian_error")
+  expect_warning(pooled <- combine(a, b, weak, on_bad_hessian = "omit"),
+    "positive definite Hessian")
+  expect_identical(pooled$omitted$index, 3L)
+
   expect_equal(coef(fit)[1:2], setNames((a$fit$coefficients[1:2]+b$fit$coefficients[1:2])/2,c("(Intercept)","time")))
   diff <- a$fit$coefficients-b$fit$coefficients
   expected <- (a$fit$vcov+b$fit$vcov)/2 + 1.5*tcrossprod(diff)/2
@@ -71,7 +81,9 @@ test_that("TMB combined estimates, predictions and plots use corrected variances
     curve <- plot(fit,nd)
     expect_s3_class(curve,"ggplot")
     expect_equal(curve$data$lower,pr[,"lower"])
-    expect_s3_class(conditional_plot(fit,nd),"ggplot")
+    expect_s3_class(plot(fit, newdata = nd),"ggplot")
+    expect_equal(conditional_effects(fit, newdata = nd, plot = FALSE),
+      plot(fit, newdata = nd)$data)
   }
   expect_error(predict(fit,nd,re_formula=NULL),"require")
   expect_error(predict(fit,nd,other=1),"further")

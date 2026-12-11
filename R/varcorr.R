@@ -17,7 +17,7 @@ NULL
 #' scales (log standard deviations and unrestricted correlation coordinates).
 #' With a reference fit, its covariance matrix is retained. Without a reference,
 #' the covariance matrix is evaluated at the mean fitted coordinates. This
-#' remains positive definite. Request `uncertainty = TRUE` to attach a table
+#' remains positive definite. Use `uncertainty = TRUE` to attach a table
 #' of standard deviations, correlations, covariances and dispersion with
 #' corrected standard errors, without changing the usual printed table.
 #' The `rubin` attribute then records \out{$T=W+(1+1/m)B$} on these derived
@@ -60,15 +60,17 @@ NULL
 #' }
 #' @export
 VarCorr.dipmix <- function(x, sigma = 1, ..., uncertainty = FALSE) {
-  if (is.null(x$fit)) stop("VarCorr requires a fitted model.")
+  if (is.null(x$fit)) dipmix_abort("VarCorr requires a fitted model.")
   if (!is.logical(uncertainty) || length(uncertainty) != 1L || is.na(uncertainty))
-    stop("uncertainty must be TRUE or FALSE.")
+    dipmix_abort("uncertainty must be TRUE or FALSE.")
   if (x$backend == "brms") {
-    if (missing(sigma)) return(brms::VarCorr(x$fit, ...))
-    return(brms::VarCorr(x$fit, sigma = sigma, ...))
+    if (missing(sigma)) return(knit_extraction(brms::VarCorr(x$fit, ...), "Random effect variances and correlations"))
+    return(knit_extraction(brms::VarCorr(x$fit, sigma = sigma, ...), "Random effect variances and correlations"))
   }
-  if (!missing(sigma)) stopifnot(is.numeric(sigma), length(sigma) == 1L)
-  if (length(list(...))) warning("Further TMB VarCorr arguments are ignored.", call. = FALSE)
+  if (!missing(sigma) && (!is.numeric(sigma) || length(sigma) != 1L || !is.finite(sigma) || sigma < 0))
+    dipmix_abort("sigma must be a finite non-negative number.", hint = "Supply one residual scale in the response units, or omit sigma to use the fitted scale.")
+  if (length(list(...))) dipmix_warn("Further TMB VarCorr arguments are ignored.",
+    hint="Remove the extra arguments; use sigma to choose the displayed residual scale and uncertainty = TRUE for standard errors.",call. = FALSE)
   scale <- if (missing(sigma)) NULL else sigma
   result <- tmb_varcorr(x, x$fit$coefficients, scale)
   if (uncertainty) {
@@ -78,22 +80,24 @@ VarCorr.dipmix <- function(x, sigma = 1, ..., uncertainty = FALSE) {
       Lower = moments$estimate - stats::qnorm(.975)*se,
       Upper = moments$estimate + stats::qnorm(.975)*se)
   }
-  result
+  knit_extraction(result, "Random effect variances and correlations")
 }
 
 #' @rdname VarCorr.dipmix
 #' @export
 VarCorr.dipmix_combined <- function(x, sigma = 1, ..., uncertainty = FALSE) {
   if (!is.logical(uncertainty) || length(uncertainty) != 1L || is.na(uncertainty))
-    stop("uncertainty must be TRUE or FALSE.")
-  if (x$backend == "brms") return(combined_bayes_varcorr(x, list(...)))
-  if (!missing(sigma)) stopifnot(is.numeric(sigma), length(sigma) == 1L)
-  if (length(list(...))) warning("Further TMB VarCorr arguments are ignored.", call. = FALSE)
+    dipmix_abort("uncertainty must be TRUE or FALSE.")
+  if (x$backend == "brms") return(knit_extraction(combined_bayes_varcorr(x, list(...)), "Random effect variances and correlations"))
+  if (!missing(sigma) && (!is.numeric(sigma) || length(sigma) != 1L || !is.finite(sigma) || sigma < 0))
+    dipmix_abort("sigma must be a finite non-negative number.", hint = "Supply one residual scale in the response units, or omit sigma to use the fitted scale.")
+  if (length(list(...))) dipmix_warn("Further TMB VarCorr arguments are ignored.",
+    hint="Remove the extra arguments; use sigma to choose the displayed residual scale and uncertainty = TRUE for standard errors.",call. = FALSE)
   scale <- if (missing(sigma)) NULL else sigma
   first <- if (is.null(x$reference)) x$fits[[1L]] else x$reference
   if (!all(vapply(x$fits, function(f)
       identical(tmb_parameter_names(f), tmb_parameter_names(first)), logical(1))))
-    stop("Variance estimates require the same complete TMB parameter coordinates.")
+    dipmix_abort("Variance estimates require the same complete TMB parameter coordinates.")
   # Use all covariance coordinates even if combine selected only fixed effects.
   # The stored component fits still contain the complete estimated model.
   if (is.null(x$reference)) {
@@ -112,7 +116,7 @@ VarCorr.dipmix_combined <- function(x, sigma = 1, ..., uncertainty = FALSE) {
     attr(result, "uncertainty") <- rubin_table(pool, .95)
     attr(result, "rubin") <- pool
   }
-  result
+  knit_extraction(result, "Random effect variances and correlations")
 }
 
 #' Recover TMB covariance and dispersion at given fitted coordinates
@@ -120,7 +124,7 @@ VarCorr.dipmix_combined <- function(x, sigma = 1, ..., uncertainty = FALSE) {
 #' @param parameters Fitted parameter vector, retaining its original names.
 #' @return Subject covariance, standard deviations, correlations and dispersion.
 #' @keywords internal
-tmb_varcorr_components <- function(object, parameters) {
+.tmb_varcorr_components <- function(object, parameters) {
   labels <- colnames(object$design$Z)
   sd <- exp(parameters[names(parameters) == "log_sd"])
   theta <- parameters[names(parameters) == "corr"]
@@ -131,7 +135,12 @@ tmb_varcorr_components <- function(object, parameters) {
   # R fills matrices by column, so explicitly order lower-triangle positions
   # by row before assigning TMB's unrestricted coordinates.
   positions <- which(lower.tri(L), arr.ind = TRUE)
-  if (length(theta)) L[positions[order(positions[,1], positions[,2]), , drop = FALSE]] <- theta
+  positions <- positions[order(positions[,1], positions[,2]), , drop = FALSE]
+  if (object$design$family_code == 24L) {
+    block <- (seq_along(sd)-1L) %/% object$design$category$q
+    positions <- positions[block[positions[,1L]] == block[positions[,2L]], , drop=FALSE]
+  }
+  if (length(theta)) L[positions] <- theta
   correlation <- stats::cov2cor(tcrossprod(L))
   covariance <- outer(sd, sd) * correlation
   names(sd) <- labels
@@ -141,9 +150,9 @@ tmb_varcorr_components <- function(object, parameters) {
   log_shape <- parameters[names(parameters) == "log_shape"]
   # Match glmmTMB's dispersion conventions where response families coincide:
   # Gamma uses inverse square-root shape; negative binomial and beta use shape.
-  dispersion <- if (code %in% c(0L,3L,7L,15L)) exp(log_sigma) else
+  dispersion <- if (code %in% c(0L,3L,7L,15L,16L)) exp(log_sigma) else
     if (code %in% c(5L,14L)) exp(-log_shape/2) else
-    if (code %in% c(4L,6L,8L,11L,13L)) exp(log_shape) else 1
+    if (code %in% c(4L,6L,8L,11L,13L,17L,19L)) exp(log_shape) else 1
   list(sd = sd, cor = correlation, cov = covariance, dispersion = unname(dispersion))
 }
 
@@ -155,9 +164,10 @@ tmb_varcorr_components <- function(object, parameters) {
 #' @keywords internal
 tmb_varcorr <- function(object, parameters, sigma = NULL) {
   if (!requireNamespace("glmmTMB", quietly = TRUE))
-    stop("Install glmmTMB to use its VarCorr structure and printing method.")
-  if (!is.null(sigma)) stopifnot(is.numeric(sigma), length(sigma) == 1L)
-  values <- tmb_varcorr_components(object, parameters)
+    dipmix_abort("Install glmmTMB to use its VarCorr structure and printing method.")
+  if (!is.null(sigma) && (!is.numeric(sigma) || length(sigma) != 1L || !is.finite(sigma) || sigma < 0))
+    dipmix_abort("sigma must be a finite non-negative number.", hint = "Supply one residual scale in the response units, or omit sigma to use the fitted scale.")
+  values <- .tmb_varcorr_components(object, parameters)
   matrix <- structure(values$cov, stddev = values$sd, correlation = values$cor,
                       blockCode = c(us = 1), class = c("vcmat_us", "matrix", "array"))
   scale <- if (is.null(sigma)) values$dispersion else sigma
@@ -175,12 +185,12 @@ tmb_varcorr <- function(object, parameters, sigma = NULL) {
 #' @return A named vector of standard deviations, correlations and covariances.
 #' @keywords internal
 tmb_varcorr_values <- function(object, parameters, sigma = NULL) {
-  values <- tmb_varcorr_components(object, parameters)
-  pairs <- as.vector(outer(names(values$sd), names(values$sd), paste, sep = ","))
+  values <- .tmb_varcorr_components(object, parameters)
+  pairs <- as.vector(outer(names(values$sd), names(values$sd), function(a, b) sprintf("%s,%s", a, b)))
   stats::setNames(c(values$sd, values$cor, values$cov,
                     if (is.null(sigma)) values$dispersion else sigma),
-    c(paste0("sd:", object$id, ":", names(values$sd)),
-      paste0("cor:", object$id, ":", pairs), paste0("cov:", object$id, ":", pairs), "dispersion"))
+    c(sprintf_text("sd:%s:%s", object$id, names(values$sd), .minimum = 1L),
+      sprintf_text("cor:%s:%s", object$id, pairs, .minimum = 1L), sprintf_text("cov:%s:%s", object$id, pairs, .minimum = 1L), "dispersion"))
 }
 
 #' Calculate delta-method uncertainty of TMB variance quantities
@@ -215,23 +225,23 @@ tmb_varcorr_moments <- function(object, sigma = NULL) {
 combined_bayes_varcorr <- function(object, arguments) {
   if (length(arguments) && (is.null(names(arguments)) || any(!nzchar(names(arguments))) ||
                             anyDuplicated(names(arguments))))
-    stop("Supply distinct named Bayesian VarCorr arguments.")
+    dipmix_abort("Supply distinct named Bayesian VarCorr arguments.")
   if (length(setdiff(names(arguments), c("summary", "robust", "probs"))))
-    stop("Combined Bayesian VarCorr accepts summary, robust and probs only.")
+    dipmix_abort("Combined Bayesian VarCorr accepts summary, robust and probs only.")
   summarise <- if (is.null(arguments$summary)) TRUE else arguments$summary
   if (!is.logical(summarise) || length(summarise) != 1L || is.na(summarise))
-    stop("summary must be TRUE or FALSE.")
+    dipmix_abort("summary must be TRUE or FALSE.")
   if (!is.null(arguments$robust) && !identical(arguments$robust, FALSE))
-    stop("Combined variance summaries require robust = FALSE.")
+    dipmix_abort("Combined variance summaries require robust = FALSE.")
   probs <- if (is.null(arguments$probs)) c(.025,.975) else arguments$probs
   if (length(probs) != 2L || any(!is.finite(probs)) || probs[1] <= 0 ||
       probs[1] >= .5 || abs(sum(probs)-1) > 1e-8)
-    stop("probs must give two symmetric probabilities between zero and one.")
+    dipmix_abort("probs must give two symmetric probabilities between zero and one.")
   draws <- lapply(object$fits, function(f) brms::VarCorr(f$fit, summary = FALSE))
   reference <- if (is.null(object$reference)) NULL else brms::VarCorr(object$reference$fit, summary = FALSE)
   if (!all(vapply(draws, function(d) identical(names(d), names(draws[[1L]])), logical(1))) ||
       (!is.null(reference) && !identical(names(reference), names(draws[[1L]]))))
-    stop("Variance draws must describe the same subject-effect groups.")
+    dipmix_abort("Variance draws must describe the same subject-effect groups.")
   result <- corrected <- draws[[1L]]
   for (group in names(result)) for (quantity in names(result[[group]])) {
     values <- lapply(draws, function(d) d[[group]][[quantity]])
@@ -243,7 +253,7 @@ combined_bayes_varcorr <- function(object, arguments) {
     first_names <- if (is.null(labels[[1L]])) as.character(seq_len(dimensions[1L])) else labels[[1L]]
     parameter_names <- if (length(dimensions) == 1L) first_names else {
       second_names <- if (is.null(labels[[2L]])) as.character(seq_len(dimensions[2L])) else labels[[2L]]
-      as.vector(outer(first_names, second_names, paste, sep = ","))
+      as.vector(outer(first_names, second_names, function(a, b) sprintf("%s,%s", a, b)))
     }
     flattened <- lapply(values, function(d) {
       matrix(d, nrow = dim(d)[1L], dimnames = list(NULL, parameter_names))
@@ -259,7 +269,7 @@ combined_bayes_varcorr <- function(object, arguments) {
     corrected[[group]][[quantity]] <- pool
     if (!summarise) result[[group]][[quantity]] <- mix_posterior_draws(values) else {
       table <- rubin_table(pool, diff(probs))[, c("Estimate", "Est.Error", "Lower", "Upper"), drop = FALSE]
-      colnames(table)[3:4] <- paste0("Q", format(100*probs, trim = TRUE))
+      colnames(table)[3:4] <- sprintf("Q%s", label_text(format(100*probs, trim = TRUE)))
       # brms places the four summary columns after the first coefficient
       # dimension: q by 4 for sd, and q by 4 by q for cor and cov.
       result[[group]][[quantity]] <- if (length(dimensions) == 1L)

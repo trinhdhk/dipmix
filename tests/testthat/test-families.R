@@ -22,7 +22,7 @@ test_that("TMB observation densities agree with independent R densities", {
     s$parameters$log_shape <- log(2.4)
     s$parameters$log_nu <- log(4)
     s$parameters$extra_logit <- qlogis(.25)
-    obj <- TMB::MakeADFun(s$data,s$parameters,DLL="dipmix",silent=TRUE)
+    obj <- dipmix:::make_tmb_object(s,random=NULL,map=list())
     actual <- obj$fn(obj$par)
     eta <- .15 + .08*d$time + c(-.2,.1,.3)[d$id]
     mu <- spec$family$linkinv(eta)
@@ -95,7 +95,7 @@ test_that("family links, trial counts and response ranges are checked", {
   for (link in c("logit","probit","cloglog","cauchit")) {
     d$y <- rep(0:1,6)
     f <- dipme(y~time+(1|id),d,"id","time",probability="p",family=dipmix_family("bernoulli",link),backend="TMB",prepare=TRUE)
-    obj <- TMB::MakeADFun(f$specification$data,f$specification$parameters,DLL="dipmix",silent=TRUE)
+    obj <- dipmix:::make_tmb_object(f$specification,random=NULL,map=list())
     actual <- obj$fn(obj$par)
     eta <- as.vector(f$specification$data$X %*% f$specification$parameters$beta)
     expected <- -sum(f$weights$observation*dbinom(d$y,1,f$family$linkinv(eta),log=TRUE)) -
@@ -132,7 +132,9 @@ test_that("sampled non-Gaussian brms fits support prediction", {
   expect_equal(dim(p),c(100L,3L))
   expect_equal(rowSums(p),rep(1,100),tolerance=1e-10)
   expect_equal(dim(predict(f,interval="confidence")),c(100L,3L,3L))
-  expect_s3_class(conditional_plot(f,data.frame(time=0:3),category=1),"ggplot")
+  expect_s3_class(conditional_effects(f, newdata = data.frame(time = 0:3), category = 1),"ggplot")
+  expect_equal(conditional_effects(f, newdata = data.frame(time = 0:3),
+    category = 1, plot = FALSE), conditional_effects(f, newdata = data.frame(time = 0:3), category = 1)$data)
 })
 
 
@@ -197,11 +199,11 @@ for (name in names(ys)) {
    adapter <- as_brmsfit(f,draws=draws,seed=930)
    grid <- data.frame(time=c(0,1),n=c(5,5))
    actual <- brms::posterior_epred(adapter,newdata=grid,re_formula=NA)
-   X <- dipmix:::prediction_design(f,grid)$X
+   X <- dipmix:::.prediction_design(f,grid)$X
    values <- t(vapply(seq_len(nrow(draws)),function(i) {
      parameters <- stats::setNames(draws[i,],names(f$fit$coefficients))
      eta <- as.vector(X%*%parameters[seq_len(ncol(X))])
-     dipmix:::tmb_response(f,eta,rep(5,nrow(grid)),parameters)
+     dipmix:::.tmb_response(f,eta,rep(5,nrow(grid)),parameters)
    },numeric(nrow(grid))))
    expect_equal(unname(colMeans(actual)),unname(colMeans(values)),tolerance=1e-9,info=name)
    expect_equal(unname(cov(actual)),unname(cov(values)),tolerance=1e-9,info=name)
@@ -251,4 +253,14 @@ for (name in names(ys)) {
  }
 }
 
+})
+
+test_that("portable declarations retain dipmix's response parameterisation", {
+  source <- structure(list(family = "student_t", link = "identity"), class = "family_spec")
+  expect_identical(class(dipmix_family(source)), "family_spec")
+  expect_identical(dipmix_family(source, link = "log")$link, "log")
+  source$family <- "skew_normal"
+  expect_error(dipmix_family(source), "response mean and SD")
+  expect_identical(dipmix_family("skew_normal")$parameterisation, "mean_sd")
+  expect_identical(class(dipmix_prior())[1L], "prior_spec")
 })

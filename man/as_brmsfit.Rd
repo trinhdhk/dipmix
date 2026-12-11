@@ -32,23 +32,11 @@ A \code{dipmix_brms_approximation} object inheriting from \code{brmsfit}, with
 normal approximation information in \code{dipmix_approximation}.
 }
 \description{
-Creates an empty brms model and supplies transformed TMB normal draws for
-brms prediction and plotting. Stan is neither compiled nor run. The weighted
-likelihood and its covariance have already been estimated by TMB; brms does
-not refit the model or introduce priors into these draws.
-}
-\details{
-Regression coefficients, positive scales, bounded mixture probabilities and
-covariance parameters are mapped to the corresponding brms quantities. The
-fixed and subject design matrices are checked before conversion. Subject
-draws are included only when \code{include_ranef = TRUE}. Their labels follow the
-grouping levels used by brms. Binomial trial counts are retained.
-
-This is an approximate likelihood calculation, not a Bayesian fit. Its print
-and summary methods retain the TMB report, without MCMC diagnostics. The CSV
-representation used by rstan records the normal density on TMB's fitted
-coordinates as \code{lp__}; this is not a posterior or weighted model log density.
-Do not use this object for Bayes factors, MCMC diagnostics or refitting.
+Passes approximate TMB parameter draws to brms for predictions and plots.
+The model keeps the original estimates and uncertainty. Use
+\code{include_ranef = TRUE} to include fitted subject effects.
+The returned object describes likelihood uncertainty. Use its prediction
+methods and refer to the original fit for convergence and inference.
 }
 \seealso{
 \code{\link[=conditional_effects.dipmix]{conditional_effects.dipmix()}}, \code{\link[brms:brm]{brms::brm()}}, \code{\link[=tmb_draws]{tmb_draws()}}

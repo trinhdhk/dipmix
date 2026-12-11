@@ -46,7 +46,7 @@ For combined TMB fits, covariance parameters are combined on their fitted
 scales (log standard deviations and unrestricted correlation coordinates).
 With a reference fit, its covariance matrix is retained. Without a reference,
 the covariance matrix is evaluated at the mean fitted coordinates. This
-remains positive definite. Request \code{uncertainty = TRUE} to attach a table
+remains positive definite. Use \code{uncertainty = TRUE} to attach a table
 of standard deviations, correlations, covariances and dispersion with
 corrected standard errors, without changing the usual printed table.
 The \code{rubin} attribute then records \out{$T=W+(1+1/m)B$} on these derived

@@ -9,6 +9,14 @@
 Separately weights measurements and the distribution of subject effects.
 See \code{\link[=dipme]{dipme()}} for fitting and the theory and usage vignettes for assumptions.
 }
+\seealso{
+Useful links:
+\itemize{
+  \item \url{https://trinhdhk.github.io/dipmix/}
+  \item \url{https://github.com/trinhdhk/dipmix}
+}
+
+}
 \author{
 \strong{Maintainer}: Trinh Dong \email{46802143+trinhdhk@users.noreply.github.com}
 

@@ -16,7 +16,7 @@ test_that("TMB agrees with the analytic Gaussian weighted integral", {
   s$parameters$log_sd <- log(c(.8, .3))
   s$parameters$corr <- .4
   s$parameters$log_sigma <- log(.6)
-  obj <- TMB::MakeADFun(s$data, s$parameters, random = "b", DLL = "dipmix", silent = TRUE)
+  obj <- dipmix:::make_tmb_object(s)
   actual <- obj$fn(obj$par)
   # Independently integrate a quadratic Gaussian density by completing the
   # square, retaining all normalising terms at observation and subject levels.
@@ -54,7 +54,7 @@ test_that("TMB normalises supplied recruitment weights and retains their raw mea
 })
 
 test_that("normalisation removes the divergent raw variance-boundary term", {
-  # This is a property of the requested powered integral, not an omitted
+  # This is a property of the specified powered integral, not an omitted
   # Jacobian. As a common random-intercept standard deviation s tends to zero,
   # the integral contains s^(n - sum(w'_i)). With weights above one the
   # negative log likelihood therefore tends to minus infinity.
@@ -66,8 +66,10 @@ test_that("normalisation removes the divergent raw variance-boundary term", {
   raw_data <- s$data
   raw_data$obs_weight <- f$weights$observation_raw
   raw_data$subject_weight <- f$weights$subject_raw
-  raw <- TMB::MakeADFun(raw_data,s$parameters,random="b",DLL="dipmix",silent=TRUE)
-  normalised <- TMB::MakeADFun(s$data,s$parameters,random="b",DLL="dipmix",silent=TRUE)
+  raw_specification <- s
+  raw_specification$data <- raw_data
+  raw <- dipmix:::make_tmb_object(raw_specification)
+  normalised <- dipmix:::make_tmb_object(s)
   evaluate <- function(obj) vapply(c(-3,-8,-13),function(log_sd) {
       p <- obj$par
       p["log_sd"] <- log_sd
@@ -153,12 +155,17 @@ test_that("summaries, predictions and conditional curves work", {
   for (method in list(posterior_draws, posterior_epred, posterior_predict, posterior_summary, posterior_linpred))
     expect_error(method(f), "Store TMB draws")
   if (requireNamespace("ggplot2", quietly = TRUE)) {
-    plot <- conditional_plot(f, nd)
+    plot <- conditional_effects(f, newdata = nd)
     expect_s3_class(plot, "ggplot")
     expect_equal(plot$data$fit, p[,"fit"])
     nd$group <- "F"
-    expect_s3_class(conditional_plot(f, nd, group = "group"), "ggplot")
-    expect_error(conditional_plot(f, nd, x = "missing"), "columns")
+    grid_plot <- conditional_effects(f, newdata = nd, group = "group", prob = .8)
+    expect_s3_class(grid_plot, "ggplot")
+    values <- conditional_effects(f, newdata = nd, group = "group", prob = .8, plot = FALSE)
+    expect_identical(values, grid_plot$data)
+    expect_true(all(values$upper - values$lower <= plot$data$upper - plot$data$lower))
+    expect_error(conditional_effects(f, newdata = nd, axis = "missing"), "columns")
+    expect_error(conditional_effects(f, newdata = nd, conditions = nd), "either conditions or newdata")
   }
 })
 

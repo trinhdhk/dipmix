@@ -52,7 +52,7 @@ or family name. brms accepts its response families and links. See
 specification without fitting when TRUE. Empty data always return a model
 template. Inspect a prepared specification before a long fit.}
 
-\item{trials}{Binomial trial counts: a data column name or numeric vector in
+\item{trials}{Non-negative integer binomial trial counts: a data column name or numeric vector in
 original row order. Defaults to one. brms formulas can instead use
 \code{y | trials(n) ~ ...}; supply the trial counts in only one place.}
 
@@ -80,27 +80,10 @@ When this template is passed to \code{\link[=mix]{mix()}}, bootstrap means suppl
 estimates and the between-repeat variance is centred on those means.
 }
 \description{
-Fits one Gaussian vector of subject effects with a common covariance matrix.
-Random intercepts and slopes, factors and transformed fixed predictors are
-supported. Subject identifiers cannot also be predictors. Use a formula such as \code{y ~ time + (1 + time | id)}.
-The weighted joint log density is
-\out{$$\sum_{i,j}v_{ij}\log f(y_{ij}\mid b_i,\beta)
-+\sum_i a_i\log g(b_i\mid\Sigma).$$}
-Both backends divide observation and subject weights by the mean subject
-weight. TMB weights the complete Gaussian subject-effect density directly;
-brms uses its equivalent non-centred representation.
-Standard deviations
-retain their model units; they are not multiplied or divided by this mean.
-Bayesian fitting divides non-LKJ parameter log priors by the mean subject
-weight, including fixed-effect, scale and family-parameter priors. The LKJ
-correlation density and automatic parameter Jacobians are unchanged.
-TMB integrates subject effects using the Laplace approximation and estimates
-parameters by maximum likelihood. For Gaussian outcomes with an identity link the integral is exact.
-}
-\details{
-The method assumes positive, correctly estimated selection probabilities and
-sufficient adjustment for selection. Fitted intervals condition on the supplied
-weights. They do not account for estimating survival probabilities.
+Fits a model for repeated measurements with separate weights for visits and
+subjects. Use \code{backend = "TMB"} for likelihood estimation with RTMB, or
+\code{backend = "brms"} for Bayesian estimation with Stan. See the theory
+vignette for the weighting assumptions.
 }
 \examples{
 d <- simulate_dipmix(n = 30, visits = 3, seed = 4)

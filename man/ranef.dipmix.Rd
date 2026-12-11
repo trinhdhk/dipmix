@@ -48,7 +48,7 @@ A named list of arrays, or matrices of modes for unsummarised TMB fits.
 Bayesian fits use \code{\link[brms:ranef]{brms::ranef()}}. TMB returns the same summary arrangement:
 a list named by the grouping variable, containing subject by summary by
 coefficient arrays. Estimates are conditional modes of \out{$b_i$}.
-Standard errors use \code{\link[TMB:sdreport]{TMB::sdreport()}}, including uncertainty from estimating
+Standard errors use \code{\link[RTMB:sdreport]{RTMB::sdreport()}}, including uncertainty from estimating
 fixed effects and covariance parameters. Normal limits approximate subject
 effect uncertainty; they do not describe variation across new subjects.
 }

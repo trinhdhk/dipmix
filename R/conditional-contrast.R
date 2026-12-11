@@ -76,17 +76,17 @@ conditional_contrast.dipmix <- function(x, groupA, groupB, conditions = NULL,
   check_prediction(NA, prob)
   for (value in list(robust, summary, plot))
     if (!is.logical(value) || length(value) != 1L || is.na(value))
-      stop("robust, summary and plot must be TRUE or FALSE.")
+      dipmix_abort("robust, summary and plot must be TRUE or FALSE.")
   for (value in list(nsim, if (!is.null(draws)) draws else 2L))
     if (!is.numeric(value) || length(value) != 1L || !is.finite(value) ||
         value < 2 || value > .Machine$integer.max || value != as.integer(value))
-      stop("nsim and draws must be integers of at least two.")
+      dipmix_abort("nsim and draws must be integers of at least two.")
   dots <- list(...)
   if (any(names(dots) %in% c("newdata", "ndraws", "draw_ids", "transform", "object", "re_formula")))
-    stop("Use the named contrast arguments to select data, draws and subject effects.")
-  if (!requireNamespace("brms", quietly = TRUE)) stop("Install brms for conditional contrasts.")
+    dipmix_abort("Use the named contrast arguments to select data, draws and subject effects.")
+  if (!requireNamespace("brms", quietly = TRUE)) dipmix_abort("Install brms for conditional contrasts.")
   combined_bayes <- inherits(x, "dipmix_combined") && x$backend == "brms"
-  if (combined_bayes && robust) stop("Combined Bayesian contrasts require robust = FALSE for Rubin's correction.")
+  if (combined_bayes && robust) dipmix_abort("Combined Bayesian contrasts require robust = FALSE for Rubin's correction.")
   first <- if (inherits(x, "dipmix_combined")) {
     if (is.null(x$reference)) x$fits[[1L]] else x$reference
   } else x
@@ -97,17 +97,17 @@ conditional_contrast.dipmix <- function(x, groupA, groupB, conditions = NULL,
   if (inherits(formula, "brmsformula")) formula <- formula$formula
   predictors <- setdiff(unique(c(all.vars(formula), auxiliary, first$trial_source)),
                         all.vars(formula[[2L]])[1L])
-  if (any(!union(names(a), names(b)) %in% predictors)) stop("Unknown group predictor.")
+  if (any(!union(names(a), names(b)) %in% predictors)) dipmix_abort("Unknown group predictor.")
   if (first$id %in% union(names(a), names(b)))
-    stop("Supply the common fitted subject in conditions, not groupA or groupB.")
+    dipmix_abort("Supply the common fitted subject in conditions, not groupA or groupB.")
   if (is.null(conditions)) conditions <- data.frame(cond__ = "1")
   if (!is.data.frame(conditions) || !nrow(conditions) || anyDuplicated(names(conditions)) ||
       any(!names(conditions) %in% c(predictors, "cond__")))
-    stop("conditions must be a non-empty data frame of model predictors, optionally with cond__ labels.")
+    dipmix_abort("conditions must be a non-empty data frame of model predictors, optionally with cond__ labels.")
   include <- !(length(re_formula) == 1L && is.atomic(re_formula) && is.na(re_formula))
   if (include && (!first$id %in% names(conditions) || anyNA(conditions[[first$id]]) ||
       any(!as.character(conditions[[first$id]]) %in% as.character(first$data[[first$id]]))))
-    stop("conditions must contain fitted subject identifiers when subject effects are included.")
+    dipmix_abort("conditions must contain fitted subject identifiers when subject effects are included.")
   if (!"cond__" %in% names(conditions)) conditions$cond__ <- rownames(conditions)
   n <- nrow(conditions)
   # Start with the fitted column types and levels. Both groups share the same
@@ -116,7 +116,7 @@ conditional_contrast.dipmix <- function(x, groupA, groupB, conditions = NULL,
   data_b <- contrast_profile(first$data, conditions, b)
   paired <- rbind(data_a, data_b)
   if (!is.null(trials)) {
-    if (!length(trials) %in% c(1L, n)) stop("trials must be scalar or have one value per condition.")
+    if (!length(trials) %in% c(1L, n)) dipmix_abort("trials must be scalar or have one value per condition.")
     trials <- rep(rep(trials, length.out = n), 2L)
   }
   result <- with_seed(seed, {
@@ -144,8 +144,14 @@ conditional_contrast.dipmix <- function(x, groupA, groupB, conditions = NULL,
     descriptors <- descriptors[rep(seq_len(n), length.out = ncol(d)), , drop = FALSE]
     descriptors$condition_index__ <- rep(seq_len(n), length.out = ncol(d))
     if (!is.null(categories)) descriptors$category__ <- rep(categories, each = n)
-    descriptors$groupA__ <- paste(names(a), vapply(a, as.character, character(1)), sep = "=", collapse = ", ")
-    descriptors$groupB__ <- paste(names(b), vapply(b, as.character, character(1)), sep = "=", collapse = ", ")
+    descriptors$groupA__ <- collapse_text(
+      sprintf_text("%s=%s", names(a), vapply(a, as.character, character(1))),
+      ", "
+    )
+    descriptors$groupB__ <- collapse_text(
+      sprintf_text("%s=%s", names(b), vapply(b, as.character, character(1))),
+      ", "
+    )
     descriptors$method__ <- method
     descriptors$contrast__ <- "groupA - groupB"
     rownames(descriptors) <- NULL
@@ -177,11 +183,11 @@ conditional_contrast.dipmix <- function(x, groupA, groupB, conditions = NULL,
 contrast_group <- function(group, argument) {
   if (!(is.atomic(group) || is.list(group)) || is.data.frame(group) || !length(group) ||
       is.null(names(group)) || anyNA(names(group)) || any(!nzchar(names(group))) ||
-      anyDuplicated(names(group))) stop(argument, " must be a non-empty uniquely named vector or list.")
+      anyDuplicated(names(group))) dipmix_abort(argument, " must be a non-empty uniquely named vector or list.")
   group <- as.list(group)
   if (any(vapply(group, function(v) length(v) != 1L || is.list(v) || anyNA(v) ||
       (is.numeric(v) && !is.finite(v)), logical(1))))
-    stop(argument, " must contain single non-missing finite values.")
+    dipmix_abort(argument, " must contain single non-missing finite values.")
   group
 }
 
@@ -205,7 +211,7 @@ contrast_profile <- function(data, conditions, group) {
     else if (is.numeric(observed)) value <- suppressWarnings(as.numeric(value))
     else value <- as.character(value)
     if (name %in% union(names(group), names(conditions)) && anyNA(value))
-      stop("Requested value is incompatible with fitted levels or type for ", name, ".")
+      dipmix_abort("specified value is incompatible with fitted levels or type for ", name, ".")
     result[[name]] <- value
   }
   rownames(result) <- NULL
@@ -237,7 +243,7 @@ contrast_fit_draws <- function(object, data, n, method, re_formula, nsim, draws,
     trial_column <- model$dipmix_approximation$trial_source
     if (!is.null(trial_column)) {
       counts <- attr(data, "dipmix_trials")
-      if (is.null(counts)) stop("Supply trials for binomial conditional contrasts.")
+      if (is.null(counts)) dipmix_abort("Supply trials for binomial conditional contrasts.")
       data[[trial_column]] <- rep(counts, length.out = nrow(data))
     }
   } else model <- object$fit
@@ -246,7 +252,7 @@ contrast_fit_draws <- function(object, data, n, method, re_formula, nsim, draws,
                                ndraws = draws), dots))
   dimensions <- dim(values)
   if (length(dimensions) < 2L || dimensions[2L] != 2L*n || length(dimensions) > 3L)
-    stop("Predictions must have draw, observation and optional category dimensions.")
+    dipmix_abort("Predictions must have draw, observation and optional category dimensions.")
   # Flatten categories only after prediction; each block then has exactly n
   # A columns followed by its n paired B columns. This also works for n = 1.
   flat <- matrix(values, nrow = dimensions[1L])
@@ -254,11 +260,11 @@ contrast_fit_draws <- function(object, data, n, method, re_formula, nsim, draws,
   k <- if (length(dimensions) == 3L) dimensions[3L] else 1L
   index_a <- unlist(lapply(seq_len(k), function(i) (i-1L)*2L*n + seq_len(n)))
   result <- flat[, index_a, drop = FALSE] - flat[, index_a+n, drop = FALSE]
-  if (any(!is.finite(result)) || nrow(result) < 2L) stop("Contrasts require at least two finite paired draws.")
+  if (any(!is.finite(result)) || nrow(result) < 2L) dipmix_abort("Contrasts require at least two finite paired draws.")
   if (k > 1L || length(dimensions) == 3L) {
     if (is.null(categories)) categories <- as.character(seq_len(k))
     attr(result, "categories") <- categories
-    colnames(result) <- paste(rep(categories, each = n), rep(seq_len(n), k), sep = ":")
+    colnames(result) <- sprintf_text("%s:%s", rep(categories, each = n), rep(seq_len(n), k))
   }
   result
 }
@@ -273,10 +279,10 @@ contrast_fit_draws <- function(object, data, n, method, re_formula, nsim, draws,
 summary.dipmix_conditional_contrast <- function(object, prob = attr(object, "prob"),
     robust = attr(object, "robust"), ...) {
   check_prediction(NA, prob)
-  if (!is.logical(robust) || length(robust) != 1L || is.na(robust)) stop("robust must be TRUE or FALSE.")
+  if (!is.logical(robust) || length(robust) != 1L || is.na(robust)) dipmix_abort("robust must be TRUE or FALSE.")
   d <- attr(object, "draws")
   pool <- attr(object, "rubin")
-  if (!is.null(pool) && robust) stop("Combined Bayesian contrasts require robust = FALSE for Rubin's correction.")
+  if (!is.null(pool) && robust) dipmix_abort("Combined Bayesian contrasts require robust = FALSE for Rubin's correction.")
   # The first ncol(d) rows always contain one descriptor per predicted quantity,
   # whether the input is already summarised or expanded into a tidy draw table.
   result <- object[seq_len(ncol(d)), , drop = FALSE]
@@ -313,7 +319,7 @@ summary.dipmix_conditional_contrast <- function(object, prob = attr(object, "pro
 print.dipmix_conditional_contrast <- function(x, ...) {
   cat("Conditional contrast: group A minus group B\n")
   cat(if (!is.null(attr(x, "rubin"))) "Rubin-corrected bootstrap uncertainty\n" else
-    paste0(attr(x, "approximation"), " uncertainty\n"))
+    sprintf("%s uncertainty\n", label_text(attr(x, "approximation"))))
   print.data.frame(x, ...)
   invisible(x)
 }
@@ -327,7 +333,7 @@ print.dipmix_conditional_contrast <- function(x, ...) {
 #'   separate curves; the dashed horizontal line marks a zero contrast.
 #' @export
 plot.dipmix_conditional_contrast <- function(x, condition_variable = NULL, ...) {
-  if (!requireNamespace("ggplot2", quietly = TRUE)) stop("Install ggplot2 for contrast plots.")
+  if (!requireNamespace("ggplot2", quietly = TRUE)) dipmix_abort("Install ggplot2 for contrast plots.")
   if (!isTRUE(attr(x, "summarised"))) x <- summary(x)
   candidates <- names(x)[!grepl("__$", names(x))]
   varying <- candidates[vapply(x[candidates], function(v) length(unique(v)) > 1L, logical(1))]
@@ -337,7 +343,7 @@ plot.dipmix_conditional_contrast <- function(x, condition_variable = NULL, ...) 
       if (length(numeric)) numeric[1L] else "cond__"
   }
   if (!is.character(condition_variable) || length(condition_variable) != 1L || !condition_variable %in% names(x))
-    stop("condition_variable must name a column of the contrast table.")
+    dipmix_abort("condition_variable must name a column of the contrast table.")
   profiles <- c(setdiff(varying, condition_variable), if ("category__" %in% names(x)) "category__")
   x$profile__ <- if (length(profiles)) do.call(interaction, c(x[profiles], list(drop = TRUE, sep = ", "))) else "Contrast"
   figure <- ggplot2::ggplot(x, ggplot2::aes(x = .data[[condition_variable]], y = .data$estimate__,

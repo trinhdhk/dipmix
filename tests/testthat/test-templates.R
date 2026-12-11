@@ -103,7 +103,7 @@ test_that("templates and formulas pool estimates about the bootstrap mean", {
                             control=list(iter.max=1100,eval.max=1600))
   expect_equal(mix(unweighted_template,datasets,weights="w")$pool,result$pool)
   expect_error(mix(unweighted_template,datasets),"Supply weights")
-  expect_error(mix(template,datasets,variables="missing"),"Bootstrap dataset 1.*distinct")
+  expect_error(suppressWarnings(mix(template,datasets,variables="missing")),"at least two successful")
 })
 
 test_that("binomial templates retain trial columns and response additions", {
@@ -169,7 +169,8 @@ test_that("brms formula calls save the same model settings before fitting", {
   d <- data.frame(id=1,time=0,y=1,w=1)
   # Stop at the shared model-object method to examine the template made by a
   # brms formula call. The ordinary formula path is fitted in the tests above.
-  testthat::local_mocked_bindings(mix.dipmix=function(object,data,replicate,variables) {
+  testthat::local_mocked_bindings(mix.dipmix=function(object,data,replicate,variables,on_bad_hessian) {
+    expect_identical(on_bad_hessian,c("omit","error"))
     expect_identical(data,list(d,d))
     expect_identical(replicate,"repeat_id")
     expect_identical(variables,"b_time")

@@ -25,7 +25,7 @@
 \item{...}{Arguments to \code{\link[=posterior_draws]{posterior_draws()}}, including \code{variables}.}
 }
 \value{
-Draws in the requested posterior format.
+Draws in the specified posterior format.
 }
 \description{
 Bayesian fits use their MCMC samples. TMB fits require stored normal draws,

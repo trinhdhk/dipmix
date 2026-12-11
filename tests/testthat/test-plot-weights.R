@@ -44,10 +44,10 @@ test_that("combined weight intervals use paired measurement weights and finite-r
   expect_s3_class(boot, "dipmix_combined")
   expect_s3_class(boot, "dipmix")
   result <- weight_data(boot)
-  key <- paste(result$id, result$time)
-  a_w <- a$w[match(key, paste(a$id, a$time))]
-  b_w <- b$w[match(key, paste(b$id, b$time))]
-  original <- d$w[match(key, paste(d$id, d$time))]
+  key <- sprintf("%s %s", as.character(result$id), as.character(result$time))
+  a_w <- a$w[match(key, sprintf("%s %s", as.character(a$id), as.character(a$time)))]
+  b_w <- b$w[match(key, sprintf("%s %s", as.character(b$id), as.character(b$time)))]
+  original <- d$w[match(key, sprintf("%s %s", as.character(d$id), as.character(d$time)))]
   between <- (a_w-original)^2 + (b_w-original)^2
   total <- 1.5*between
   expect_equal(result$.weight, original)
@@ -99,9 +99,9 @@ test_that("repeated time points are aligned using their processing method", {
   expect_equal(nrow(weight_data(main)),nrow(d))
   expect_error(weight_data(boot), "require observation")
   tab <- weight_data(boot, observation = "method")
-  key <- paste(tab$id, tab$time, tab$method)
-  wa <- a$w[match(key, paste(a$id,a$time,a$method))]
-  wb <- b$w[match(key, paste(b$id,b$time,b$method))]
+  key <- sprintf("%s %s %s", as.character(tab$id), as.character(tab$time), as.character(tab$method))
+  wa <- a$w[match(key, sprintf("%s %s %s", as.character(a$id), as.character(a$time), as.character(a$method)))]
+  wb <- b$w[match(key, sprintf("%s %s %s", as.character(b$id), as.character(b$time), as.character(b$method)))]
   expect_equal(tab$.between,(wa-tab$.weight)^2+(wb-tab$.weight)^2)
   bad <- boot; bad$fits[[1]]$data$method[1] <- NA_character_
   expect_error(weight_data(bad, observation = "method"), "missing")

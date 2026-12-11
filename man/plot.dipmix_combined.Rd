@@ -11,7 +11,8 @@
 
 \item{newdata}{Prediction grid, defaulting to common fitted data.}
 
-\item{...}{Arguments to \code{\link[=conditional_plot]{conditional_plot()}}.}
+\item{...}{Prediction and display arguments, including \code{group},
+\code{re_formula}, \code{level} and \code{category}.}
 }
 \value{
 A ggplot object with Rubin-corrected limits.

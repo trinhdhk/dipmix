@@ -123,7 +123,7 @@ test_that("bootstrap weight choices inherit probabilities or use supplied column
   # Check all repeats before attempting a fit, including the second dataset.
   testthat::local_mocked_bindings(dipme=function(...) stop("a fit was attempted"),.package="dipmix")
   expect_error(mix(main,list(a,bad),weights="w"),"Bootstrap dataset 2.*positive")
-  expect_error(mix(main,list(a,b),weights="w"),"Bootstrap dataset 1.*fit was attempted")
+  expect_error(suppressWarnings(mix(main,list(a,b),weights="w")),"at least two successful")
 })
 
 test_that("binomial refits preserve trial columns, formulas and shuffled trial vectors", {
@@ -215,7 +215,7 @@ test_that("Bayesian refits inherit fitted priors and advance a base seed", {
   invalid <- main; invalid$fit$draws[1,1] <- NA_real_
   expect_error(mix(invalid,list(d,d)),"main fit must have finite")
   broken <- TRUE
-  expect_error(mix(main,list(d,d)),"Bootstrap dataset 1.*must be finite")
+  expect_error(suppressWarnings(mix(main,list(d,d))),"at least two successful")
 })
 
 test_that("fits and bootstrap refits retain repeated times for separate methods", {

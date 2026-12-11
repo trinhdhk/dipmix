@@ -14,7 +14,7 @@ test_that("TMB contrasts preserve paired uncertainty and fitted predictor types"
   expect_false("arm" %in% names(result))
   a <- conditions; a$arm <- factor("A", levels=levels(d$arm))
   b <- conditions; b$arm <- factor("B", levels=levels(d$arm))
-  L <- dipmix:::prediction_design(f,a)$X - dipmix:::prediction_design(f,b)$X
+  L <- dipmix:::.prediction_design(f,a)$X - dipmix:::.prediction_design(f,b)$X
   theta <- tmb_draws(f, nsim=1200, seed=91)
   expected <- theta[,seq_len(ncol(L))] %*% t(L)
   expect_equal(unname(result$estimate__),unname(colMeans(expected)),tolerance=1e-10)
@@ -75,8 +75,8 @@ test_that("non-Gaussian contrasts distinguish response means from linear predict
   theta <- tmb_draws(f,nsim=100,seed=12)
   a <- conditions; a$arm <- factor("A",levels=levels(d$arm))
   b <- conditions; b$arm <- factor("B",levels=levels(d$arm))
-  eta_a <- theta[,1:4] %*% t(dipmix:::prediction_design(f,a)$X)
-  eta_b <- theta[,1:4] %*% t(dipmix:::prediction_design(f,b)$X)
+  eta_a <- theta[,1:4] %*% t(dipmix:::.prediction_design(f,a)$X)
+  eta_b <- theta[,1:4] %*% t(dipmix:::.prediction_design(f,b)$X)
   expect_equal(response$estimate__,unname(colMeans(exp(eta_a)-exp(eta_b))),tolerance=1e-10)
   expect_equal(linear$estimate__,unname(colMeans(eta_a-eta_b)),tolerance=1e-10)
   # Exercise the ordinary Bayesian route using a brms object carrying known
@@ -102,7 +102,7 @@ test_that("combined fits retain the appropriate Rubin correction for contrasts",
   theta <- tmb_draws(combined,nsim=500,seed=12)
   a <- conditions; a$arm <- factor("A",levels=levels(d$arm))
   b <- conditions; b$arm <- factor("B",levels=levels(d$arm))
-  L <- dipmix:::prediction_design(main,a)$X-dipmix:::prediction_design(main,b)$X
+  L <- dipmix:::.prediction_design(main,a)$X-dipmix:::.prediction_design(main,b)$X
   expect_equal(result$estimate__,unname(colMeans(theta[,1:4]%*%t(L))),tolerance=1e-10)
   make_bayes <- function(f) {
     fit <- f; fit$backend <- "brms"; fit$fit <- as_brmsfit(f,nsim=500,seed=12); fit
@@ -150,7 +150,7 @@ test_that("categorical contrasts retain categories and pair the same draws", {
   expect_equal(pooled$se__,result$se__)
 })
 
-test_that("binomial contrasts use the requested trial counts in both profiles", {
+test_that("binomial contrasts use the specified trial counts in both profiles", {
   skip_if_not_installed("brms"); skip_if_not_installed("rstan")
   d <- simulate_dipmix(60,4,seed=18)
   d$arm <- factor(ifelse(d$id%%2,"A","B")); d$n <- 8

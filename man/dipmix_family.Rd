@@ -10,10 +10,19 @@ dipmix_family(family, link = NULL)
 \item{family}{Family name: gaussian, student, poisson, bernoulli, binomial,
 negbinomial, Gamma, beta, lognormal, weibull or exponential. TMB also
 supports zero_inflated_poisson, zero_inflated_negbinomial, hurdle_poisson,
-hurdle_negbinomial, hurdle_gamma and hurdle_lognormal.}
+hurdle_negbinomial, hurdle_gamma, hurdle_lognormal, skew_normal,
+beta_binomial, zero_inflated_binomial, zero_inflated_beta_binomial,
+cumulative, sratio, cratio, acat and categorical. \code{ordinal} is an alias
+for cumulative. Ordinal responses use ordered factors or consecutive
+positive integers; categorical responses use factors or such integers.}
 
-\item{link}{Optional link name. Defaults to identity for Gaussian, Student-t
-and lognormal, logit for binary, binomial and beta, and log otherwise.}
+\item{link}{Optional link name. Defaults to identity for Gaussian, Student-t,
+skew normal and lognormal; logit for binary, binomial, beta, ordinal and
+categorical responses; and log otherwise. Probability links include logit,
+probit, cloglog, cauchit, probit_approx and softit. Categorical models use
+logit. Gaussian, Student-t and skew normal also accept softplus, squareplus
+and bounded location links. Scale, precision, skewness and extra-zero
+probabilities are constant parameters for TMB.}
 }
 \value{
 A family object accepted by either fitting method.
@@ -23,6 +32,16 @@ Provides family specifications without requiring brms to be installed for
 TMB estimation. brms family objects and ordinary R family objects can also
 be passed directly to \code{\link[=dipme]{dipme()}}. A family specifies the observation density;
 subject effects remain Gaussian under every response family.
+}
+\details{
+TMB ordinal models have flexible thresholds, discrimination one and
+common regression slopes. Thresholds replace the fixed intercept. Categorical
+models use the first response level as reference, or \code{refcat} from a brms
+family object. Each non-reference category has its own regression and
+subject-effect covariance, independent of the other category blocks.
+The skew-normal predictor describes the response mean, and sigma is the
+response standard deviation, matching brms. All binomial families retain
+trial counts and return expected counts on the response scale.
 }
 \examples{
 dipmix_family("negbinomial")

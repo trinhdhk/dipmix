@@ -13,7 +13,7 @@ test_that("fitting and later simulation store reusable TMB draws", {
   # first posterior_predict call agree with predict(simulate = TRUE).
   set.seed(61); first_prediction <- posterior_predict(f,grid)
   set.seed(61); expect_identical(predict(f,grid,simulate=TRUE),first_prediction)
-  expected <- f$samples$draws[,1:4] %*% t(dipmix:::prediction_design(f,grid)$X)
+  expected <- f$samples$draws[,1:4] %*% t(dipmix:::.prediction_design(f,grid)$X)
   epred <- posterior_epred(f,grid)
   expect_equal(dim(epred),c(2000L,2L))
   expect_equal(unname(colMeans(epred)),unname(colMeans(expected)),tolerance=1e-10)

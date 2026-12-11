@@ -1,22 +1,10 @@
 #' Draw parameters from a TMB likelihood approximation
 #'
-#' Draws the estimated parameters jointly from
-#' \out{$$\theta^{(s)}\sim N(\widehat\theta,H^{-1}),$$}
-#' where \out{$H$} is the Hessian of the negative marginal weighted log
-#' likelihood. Scales remain on log scales and correlations on their fitted
-#' unrestricted coordinates. These are approximate likelihood draws, not MCMC
-#' or posterior samples. No outcomes or new subjects are simulated.
-#'
-#' With `include_ranef = TRUE`, uses TMB's joint precision for the model
-#' parameters and fitted subject effects, including estimated-parameter
-#' uncertainty. This requires a full joint covariance matrix and can need
-#' substantial memory when there are many subjects.
-#'
-#' For combined bootstrap fits, recombines the complete parameter moments using
-#' the Rubin adaptation, even when `combine()` selected fewer parameters. Draws
-#' use its total covariance and retain the main estimate when present. This is
-#' a joint normal approximation: it does not reproduce the marginal t limits
-#' returned by `predict()` or the summarised extractors.
+#' Draws model parameters from a normal distribution centred at the estimates,
+#' with covariance given by the inverse likelihood Hessian. Combined fits use
+#' the Rubin covariance. Draws use the fitted scales, including log scales for
+#' positive parameters. Include fitted subject effects with
+#' `include_ranef = TRUE`, which can require substantial memory.
 #' @param object A TMB dipmix fit or combined bootstrap fit.
 #' @param nsim Positive integer number of draws.
 #' @param seed Optional non-negative integer seed. When supplied, restores the
@@ -34,18 +22,18 @@
 #' @export
 tmb_draws <- function(object, nsim = 4000, seed = NULL, include_ranef = FALSE) {
   if (!inherits(object, "dipmix") || object$backend != "TMB")
-    stop("tmb_draws requires a fitted TMB dipmix model.")
+    dipmix_abort("tmb_draws requires a fitted TMB dipmix model.")
   if (!is.numeric(nsim) || length(nsim) != 1L || !is.finite(nsim) ||
       nsim < 1 || nsim != floor(nsim) || nsim > .Machine$integer.max)
-    stop("nsim must be a positive integer.")
+    dipmix_abort("nsim must be a positive integer.")
   if (!is.logical(include_ranef) || length(include_ranef) != 1L || is.na(include_ranef))
-    stop("include_ranef must be TRUE or FALSE.")
+    dipmix_abort("include_ranef must be TRUE or FALSE.")
   moments <- tmb_sampling_moments(object, include_ranef)
   covariance <- (moments$covariance + t(moments$covariance))/2
-  if (any(!is.finite(covariance))) stop("The sampling covariance must be finite.")
+  if (any(!is.finite(covariance))) dipmix_abort("The sampling covariance must be finite.")
   root <- tryCatch(chol(covariance), error = function(e)
-    stop("The sampling covariance must be positive definite.", call. = FALSE))
-  result <- with_seed(seed, {
+    dipmix_abort("The sampling covariance must be positive definite.", call. = FALSE))
+  result <- with_dipmix_seed(seed, {
     # Rows of independent standard normals multiplied by the upper Cholesky
     # factor have covariance H inverse. Add the fitted centre column by column.
     z <- matrix(stats::rnorm(nsim*length(moments$estimate)), nsim)
@@ -79,10 +67,10 @@ tmb_draws <- function(object, nsim = 4000, seed = NULL, include_ranef = FALSE) {
 #' @return The parameter draw matrix described in [tmb_draws()].
 #' @export
 draw_hessian <- function(object, nsim = 1, seed = NULL, include_ranef = FALSE, ...) {
-  if (length(list(...))) stop("No further TMB simulation arguments are supported.")
+  if (length(list(...))) dipmix_abort("No further TMB simulation arguments are supported.")
   draws <- tmb_draws(object, nsim, seed, include_ranef)
   if (!is.environment(object$samples))
-    stop("This saved fit has no draw store; use fit <- add_tmb_draws(fit, nsim = ...).")
+    dipmix_abort("This saved fit has no draw store; use fit <- add_tmb_draws(fit, nsim = ...).")
   store_tmb_draws(object, draws, include_ranef)
   draws
 }
@@ -105,7 +93,7 @@ draw_H <- draw_hessian
 #' @export
 add_tmb_draws <- function(object, nsim = 4000, seed = NULL, include_ranef = FALSE) {
   draws <- tmb_draws(object, nsim, seed, include_ranef)
-  if (nrow(draws) < 2L) stop("Store at least two TMB draws for draw-based methods.")
+  if (nrow(draws) < 2L) dipmix_abort("Store at least two TMB draws for draw-based methods.")
   object$samples <- new.env(parent = emptyenv())
   store_tmb_draws(object, draws, include_ranef)
   object
@@ -132,10 +120,10 @@ store_tmb_draws <- function(object, draws, include_ranef) {
 #' @keywords internal
 stored_tmb_brmsfit <- function(object, include_ranef = FALSE) {
   if (!is.environment(object$samples) || is.null(object$samples$draws))
-    stop("Store TMB draws first: draw_hessian(fit, nsim = 4000) or fit <- add_tmb_draws(fit).")
-  if (nrow(object$samples$draws) < 2L) stop("Store at least two TMB draws for draw-based methods.")
+    dipmix_abort("Store TMB draws first: draw_hessian(fit, nsim = 4000) or fit <- add_tmb_draws(fit).")
+  if (nrow(object$samples$draws) < 2L) dipmix_abort("Store at least two TMB draws for draw-based methods.")
   if (include_ranef && !isTRUE(object$samples$include_ranef))
-    stop("Subject predictions require draw_hessian(fit, nsim = 4000, include_ranef = TRUE).")
+    dipmix_abort("Subject predictions require draw_hessian(fit, nsim = 4000, include_ranef = TRUE).")
   name <- if (include_ranef) "joint" else "fixed"
   if (is.null(object$samples[[name]])) {
     draws <- object$samples$draws
@@ -200,15 +188,15 @@ tmb_draw_prediction <- function(object, method, newdata, re_formula, trials, ...
 tmb_sampling_moments <- function(object, include_ranef) {
   if (!inherits(object, "dipmix_combined")) {
     if (is.null(object$fit) || !isTRUE(object$fit$pdHess))
-      stop("Sampling requires a fitted model with a positive definite Hessian.")
-    moments <- fit_pooling_moments(object)
+      dipmix_abort("Sampling requires a fitted model with a positive definite Hessian.")
+    moments <- fit_pooling_moments(object,on_bad_hessian="error")
     if (!include_ranef) return(moments)
     # Recover the joint precision at the existing maximum, without refitting.
     # TMB stores it in the original parameter order, with subject coordinates
     # among the model coordinates. Move fixed coordinates first for reporting.
     obj <- make_tmb_object(object$specification)
     obj$fn(object$fit$coefficients)
-    report <- TMB::sdreport(obj, par.fixed = object$fit$coefficients, getJointPrecision = TRUE)
+    report <- RTMB::sdreport(obj, par.fixed = object$fit$coefficients, getJointPrecision = TRUE)
     random <- obj$env$random
     fixed <- setdiff(seq_len(nrow(report$jointPrecision)), random)
     order <- c(fixed, random)
@@ -225,7 +213,7 @@ tmb_sampling_moments <- function(object, include_ranef) {
   # Names align subjects as well as regression and covariance parameters. Each
   # repeat must describe the same quantities before between-repeat pooling.
   moments <- lapply(moments, function(x) {
-    if (!setequal(names(x$estimate), labels)) stop("Sampling requires the same complete parameter and subject labels.")
+    if (!setequal(names(x$estimate), labels)) dipmix_abort("Sampling requires the same complete parameter and subject labels.")
     list(estimate = x$estimate[labels], covariance = x$covariance[labels, labels, drop = FALSE])
   })
   pool <- rubin_pool(lapply(moments, `[[`, "estimate"),
@@ -239,7 +227,7 @@ tmb_sampling_moments <- function(object, include_ranef) {
 #' @keywords internal
 tmb_subject_draw_names <- function(object) {
   as.vector(outer(colnames(object$design$Z), object$weights$labels,
-    function(coefficient, subject) paste("b", subject, coefficient, sep = ":")))
+    function(coefficient, subject) sprintf_text("b:%s:%s", subject, coefficient, .minimum = 1L)))
 }
 
 #' Evaluate a calculation with an optional reproducible seed
@@ -247,10 +235,10 @@ tmb_subject_draw_names <- function(object) {
 #' @param code Calculation evaluated after setting the seed.
 #' @return The value of the calculation, restoring the previous state if seeded.
 #' @keywords internal
-with_seed <- function(seed, code) {
+with_dipmix_seed <- function(seed, code) {
   if (is.null(seed)) return(force(code))
   if (!is.numeric(seed) || length(seed) != 1L || !is.finite(seed) || seed < 0 ||
-      seed != floor(seed) || seed > .Machine$integer.max) stop("seed must be a non-negative integer.")
+      seed != floor(seed) || seed > .Machine$integer.max) dipmix_abort("seed must be a non-negative integer.")
   exists <- exists(".Random.seed", envir = .GlobalEnv, inherits = FALSE)
   previous <- if (exists) get(".Random.seed", envir = .GlobalEnv) else NULL
   on.exit({

@@ -19,15 +19,13 @@ test_that("Stan uses normalised weights and leaves the LKJ prior unchanged", {
 })
 
 test_that("prior scaling includes every LKJ block and rejects unfamiliar contributions", {
-  code <- paste("real lprior = 0;", "lprior += normal_lpdf(b | 0, 2);",
-                "lprior += lkj_corr_cholesky_lpdf(L_1 | 2);",
-                "lprior += lkj_corr_cholesky_lpdf(L_2 | 3);", "target += lprior;")
-  addition <- dipmix:::stan_prior_scaling(code)
+  code <- "real lprior = 0; lprior += normal_lpdf(b | 0, 2); lprior += lkj_corr_cholesky_lpdf(L_1 | 2); lprior += lkj_corr_cholesky_lpdf(L_2 | 3); target += lprior;"
+  addition <- dipmix:::.stan_prior_scaling(code)
   expect_match(addition, "lkj_corr_cholesky_lpdf(L_1 | 2) + lkj_corr_cholesky_lpdf(L_2 | 3)", fixed=TRUE)
-  expect_error(dipmix:::stan_prior_scaling("target += normal_lpdf(b | 0, 2);"),"unsupported")
+  expect_error(dipmix:::.stan_prior_scaling("target += normal_lpdf(b | 0, 2);"),"unsupported")
   unfamiliar <- sub("lkj_corr_cholesky_lpdf(L_1 | 2)",
                     "2 * lkj_corr_cholesky_lpdf(L_1 | 2)", code, fixed=TRUE)
-  expect_error(dipmix:::stan_prior_scaling(unfamiliar),"LKJ prior contribution is unsupported")
+  expect_error(dipmix:::.stan_prior_scaling(unfamiliar),"LKJ prior contribution is unsupported")
   skip_if_not_installed("brms")
   d <- simulate_dipmix(25,seed=8)
   f <- dipme(brms::bf(y~time+(1+time|id),sigma~time+(1+time|id)),
@@ -69,11 +67,17 @@ test_that("Stan log densities scale parameter priors but retain LKJ and Jacobian
     output_file <- tempfile(fileext=".csv")
     cmdstanr::write_stan_json(stan_data,data_file)
     result <- system2(model$exe_file(),
-                      c("log_prob",paste0("constrained_params=",shQuote(parameter_file)),
-                        paste0("jacobian=",jacobian),"data",paste0("file=",shQuote(data_file)),
-                        "output",paste0("file=",shQuote(output_file)),"sig_figs=18"),
+                      c("log_prob",sprintf("constrained_params=%s", as.character(shQuote(parameter_file))),
+                        sprintf("jacobian=%s", as.character(jacobian)),"data",sprintf(
+                          "file=%s",
+                          as.character(shQuote(data_file))
+                        ),
+                        "output",sprintf("file=%s", as.character(shQuote(output_file))),"sig_figs=18"),
                       stdout=TRUE,stderr=TRUE)
-    expect_null(attr(result,"status"),info=paste(result,collapse="\n"))
+    expect_null(attr(result,"status"),info=as.character(glue::glue_collapse(
+      sprintf("%s", as.character(result)),
+      sep = "\n"
+    )))
     values[k,jacobian+1] <- read.csv(output_file,comment.char="#",check.names=FALSE)[[1]][1]
   }
   non_lkj <- sum(dnorm(pars$b,0,2,log=TRUE)) + dnorm(pars$Intercept,0,3,log=TRUE) +
@@ -164,4 +168,39 @@ test_that("brms retains all measurements when processing methods share a visit",
                  chains=2,cores=2,iter=400,warmup=200,seed=73,refresh=0)
   expect_equal(ncol(posterior_epred(fit)),nrow(d))
   expect_length(predict(fit),nrow(d))
+})
+
+test_that("portable priors require a parameter assignment and preserve the law", {
+  skip_if_not_installed("brms")
+  law <- dipmix_prior("laplace", mu = -0.25, scale = 0.5)
+  native <- as_dipmix_prior(law, class = "b", coef = "time")
+  expect_equal(native$prior, "double_exponential(-0.25, 0.5)")
+  expect_equal(native$coef, "time")
+  data <- simulate_dipmix(25, seed = 8)
+  prepared <- dipme(y ~ time + (1 | id), data, "id", "time",
+                  probability = "probability", prior = native, prepare = TRUE)
+  expect_match(prepared$specification$code,
+    "double_exponential_lpdf\\(b\\[1\\] \\| -0.25, 0.5\\)", perl = TRUE)
+  expect_error(dipme(y ~ time + (1 | id), data, "id", "time",
+    probability = "probability", prior = law, prepare = TRUE), "as_dipmix_prior")
+  expect_error(as_dipmix_prior(dipmix_prior(mu = 1:2), class = "b"), "scalar")
+  law$df <- 2
+  expect_error(as_dipmix_prior(law, class = "b"), "unused")
+  expect_error(dipmix_prior(mu = 1i), "finite numbers")
+})
+
+test_that("portable priors print their coefficient values in constructor order", {
+  law <- dipmix_prior("student_t", df = 7, mu = c(0, 1), scale = c(1, 0.5))
+  expect_identical(capture.output(print(law)),
+    "prior_student_t(df = 7, mu = c(0, 1), scale = c(1.0, 0.5))")
+})
+
+test_that("the prepared model exposes saved and default brms priors", {
+  skip_if_not_installed("brms")
+  d <- simulate_dipmix(n = 14, visits = 3, seed = 24)
+  spec <- dipme(y ~ time + (1 | id), d, "id", "time",
+              probability = "probability", backend = "brms", prepare = TRUE)
+  expect_identical(spec$priors, spec$specification$brms$prior)
+  expect_gt(nrow(default_prior(spec)), 0L)
+  expect_identical(default_prior(spec), brms::default_prior(spec))
 })

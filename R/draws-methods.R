@@ -7,7 +7,7 @@
 #' on these draws cannot assess convergence of a fitted TMB model.
 #' @param x A dipmix fit with available draws.
 #' @param ... Arguments to [posterior_draws()], including `variables`.
-#' @return Draws in the requested posterior format.
+#' @return Draws in the specified posterior format.
 #' @name dipmix_draw_formats
 NULL
 

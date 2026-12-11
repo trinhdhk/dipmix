@@ -20,7 +20,7 @@
 #'   measurements within a subject and time, such as a processing-method column.
 #' @param subjects Optional subject identifiers to display; defaults to all.
 #' @param level Probability covered by the combined-fit confidence interval.
-#' @return A data frame containing subject, time and any requested observation
+#' @return A data frame containing subject, time and any specified observation
 #'   columns, `.weight` and `.row`. Combined fits additionally contain `.se`,
 #'   `.lower`, `.upper`, `.within`, `.between`, `.finite_repeat`, `.total` and
 #'   `.df`. The `rubin` attribute contains the corresponding marginal moments.
@@ -45,16 +45,16 @@
 #' @export
 weight_data <- function(object, scale = c("raw", "normalised"), observation = NULL,
                         subjects = NULL, level = .95) {
-  if (!inherits(object, "dipmix")) stop("object must be a fitted dipmix model.")
+  if (!inherits(object, "dipmix")) dipmix_abort("object must be a fitted dipmix model.")
   if (!inherits(object, "dipmix_combined") && is.null(object$fit))
-    stop("object must be a fitted dipmix model.")
+    dipmix_abort("object must be a fitted dipmix model.")
   scale <- match.arg(scale)
   check_prediction(NA, level)
   if (!is.null(observation) && (!is.character(observation) || !length(observation) ||
       anyNA(observation) || any(!nzchar(observation)) || anyDuplicated(observation)))
-    stop("observation must name distinct identifying columns.")
+    dipmix_abort("observation must name distinct identifying columns.")
   if (any(observation %in% c(object$id, object$time)))
-    stop("observation must name columns other than the subject and time columns.")
+    dipmix_abort("observation must name columns other than the subject and time columns.")
   # The reference defines the displayed measurements and, when supplied, the
   # point estimate. Without it, the first repeat supplies the measurement grid
   # while the repeat mean supplies the point estimate.
@@ -71,24 +71,24 @@ weight_data <- function(object, scale = c("raw", "normalised"), observation = NU
     result$.weight <- values(first)
   } else {
     if (anyDuplicated(keys))
-      stop("Repeated subject and time pairs require observation columns that identify each measurement.")
+      dipmix_abort("Repeated subject and time pairs require observation columns that identify each measurement.")
     # Match each repeat against the displayed rows. An explicit key avoids
     # pairing unrelated processing methods when time points are duplicated.
     align <- function(f) {
       other <- weight_keys(f, columns)
-      if (anyDuplicated(other)) stop("observation columns must uniquely identify measurements in every repeat.")
-      if (nrow(other) != nrow(keys)) stop("Every repeat must contain the same measurements.")
+      if (anyDuplicated(other)) dipmix_abort("observation columns must uniquely identify measurements in every repeat.")
+      if (nrow(other) != nrow(keys)) dipmix_abort("Every repeat must contain the same measurements.")
       joined <- merge(transform(keys, .reference_row = seq_len(nrow(keys))),
                       transform(other, .repeat_row = seq_len(nrow(other))),
                       by = names(keys), all.x = TRUE, sort = FALSE)
       if (nrow(joined) != nrow(keys) || anyNA(joined$.repeat_row))
-        stop("Every repeat must contain the same subject, time and observation identifiers.")
+        dipmix_abort("Every repeat must contain the same subject, time and observation identifiers.")
       values(f)[joined$.repeat_row[order(joined$.reference_row)]]
     }
     estimates <- lapply(object$fits, align)
     reference <- if (is.null(object$reference)) NULL else values(first)
     # No variance for a single estimated weight is stored within each fit.
-    # Use zero for W and apply the requested finite-repeat correction to B.
+    # Use zero for W and apply the specified finite-repeat correction to B.
     variances <- lapply(estimates, function(v) rep(0, length(v)))
     pool <- rubin_pool(estimates, variances, reference)
     tab <- rubin_table(pool, level)
@@ -104,9 +104,9 @@ weight_data <- function(object, scale = c("raw", "normalised"), observation = NU
     attr(result, "rubin") <- pool
   }
   if (!is.null(subjects)) {
-    if (!length(subjects) || anyNA(subjects)) stop("subjects must contain observed subject identifiers.")
+    if (!length(subjects) || anyNA(subjects)) dipmix_abort("subjects must contain observed subject identifiers.")
     unknown <- setdiff(as.character(subjects), as.character(result[[first$id]]))
-    if (length(unknown)) stop("Unknown subject identifiers: ", paste(unknown, collapse = ", "), ".")
+    if (length(unknown)) dipmix_abort("Unknown subject identifiers: ", collapse_text(unknown, ", "), ".")
     result <- result[as.character(result[[first$id]]) %in% as.character(subjects), , drop = FALSE]
     # Keep the attached variance components in the same order as the subset.
     if (combined) {
@@ -129,15 +129,15 @@ weight_data <- function(object, scale = c("raw", "normalised"), observation = NU
 #' @keywords internal
 weight_keys <- function(object, columns) {
   if (!all(columns %in% names(object$data)))
-    stop("Every fit must contain the requested observation columns.")
+    dipmix_abort("Every fit must contain the specified observation columns.")
   keys <- object$data[, columns, drop = FALSE]
-  if (anyNA(keys)) stop("Measurement identifiers must not be missing.")
+  if (anyNA(keys)) dipmix_abort("Measurement identifiers must not be missing.")
   # Character keys make factor labels comparable when their levels or numeric
   # identifier types differ, without changing the displayed fitting data.
   keys[[1L]] <- as.character(keys[[1L]])
   if (length(columns) > 2L) for (j in seq.int(3L, length(columns)))
     keys[[j]] <- as.character(keys[[j]])
-  names(keys) <- paste0(".key", seq_along(keys))
+  names(keys) <- sprintf(".key%s", label_text(seq_along(keys)))
   keys
 }
 
@@ -162,8 +162,8 @@ weight_keys <- function(object, columns) {
 #' @export
 plot_weights <- function(object, scale = c("raw", "normalised"), observation = NULL,
                          subjects = NULL, level = .95, facet = FALSE) {
-  if (!requireNamespace("ggplot2", quietly = TRUE)) stop("Install ggplot2 to plot weights.")
-  if (!is.logical(facet) || length(facet) != 1L || is.na(facet)) stop("facet must be TRUE or FALSE.")
+  if (!requireNamespace("ggplot2", quietly = TRUE)) dipmix_abort("Install ggplot2 to plot weights.")
+  if (!is.logical(facet) || length(facet) != 1L || is.na(facet)) dipmix_abort("facet must be TRUE or FALSE.")
   data <- weight_data(object, scale, observation, subjects, level)
   # Keep subject and optional measurement-method series distinct. Points make
   # single measurements visible even when a series has only one time point.

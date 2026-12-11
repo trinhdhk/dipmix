@@ -26,7 +26,7 @@ measurements within a subject and time, such as a processing-method column.}
 \item{level}{Probability covered by the combined-fit confidence interval.}
 }
 \value{
-A data frame containing subject, time and any requested observation
+A data frame containing subject, time and any specified observation
 columns, \code{.weight} and \code{.row}. Combined fits additionally contain \code{.se},
 \code{.lower}, \code{.upper}, \code{.within}, \code{.between}, \code{.finite_repeat}, \code{.total} and
 \code{.df}. The \code{rubin} attribute contains the corresponding marginal moments.

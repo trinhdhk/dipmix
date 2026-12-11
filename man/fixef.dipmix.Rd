@@ -35,7 +35,7 @@ FALSE is supported for TMB and combined fits.}
 \item{probs}{Two increasing interval probabilities strictly between zero and
 one. Combined fits require symmetric probabilities.}
 
-\item{pars}{Optional coefficient names, in the requested order for TMB.}
+\item{pars}{Optional coefficient names, in the specified order for TMB.}
 
 \item{...}{Further brms arguments. Unused for TMB and combined fits.}
 }
@@ -50,6 +50,9 @@ TMB estimates maximise the weighted marginal likelihood; their errors and
 limits use its Hessian and a normal approximation. They are not posterior
 summaries. TMB coefficient names follow the R design matrix, including
 \code{(Intercept)}.
+Ordinal fits instead include threshold intercepts \code{Intercept[k]}, with
+covariance transformed from the fitted threshold coordinates by the delta
+method. Categorical coefficient names include their response category.
 }
 \details{
 Combined fits retain the main fit's estimates when supplied and use the

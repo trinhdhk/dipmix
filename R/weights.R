@@ -1,13 +1,8 @@
 #' Prepare double inverse probability weights
 #'
-#' Orders subjects' measurements by time and uses the earliest measurement to
-#' obtain the subject weight unless supplied explicitly. Measurements from
-#' different processing methods may share a subject and time. Tied times retain
-#' input row order; the first row at the earliest time supplies the subject weight.
-#' When `normalise = TRUE`, both sets of weights
-#' are divided by the mean across subjects, counting each subject once.
-#' With \out{$c = n^{-1}\sum_i w'_i$}, the weights are \out{$a_i=w'_i/c$} and
-#' \out{$v_{ij}=w_{ij}/c$}. Hence \out{$\sum_i a_i=n$}.
+#' Uses the earliest measurement weight for each subject unless you supply a
+#' separate subject weight. Ties use the first row in the supplied data.
+#' Both sets of weights are divided by the mean subject weight by default.
 #' @param data A data frame with no missing values in the variables used.
 #' @param id,time Names of the subject and measurement time columns.
 #' @param weights Name of a positive weight column, or a numeric vector in row
@@ -31,23 +26,23 @@ dipmix_weights <- function(data, id, time, weights = NULL,
                            subject_weights = NULL, probability = NULL,
                            numerator = NULL, normalise = TRUE) {
   if (!is.logical(normalise) || length(normalise) != 1L || is.na(normalise))
-    stop("normalise must be TRUE or FALSE.")
-  if (!is.data.frame(data) || !nrow(data)) stop("data must be a non-empty data frame.")
-  if (!all(c(id, time) %in% names(data))) stop("id and time must name data columns.")
-  if (anyNA(data[[id]]) || anyNA(data[[time]])) stop("Subject and time values must be observed.")
+    dipmix_abort("normalise must be TRUE or FALSE.")
+  if (!is.data.frame(data) || !nrow(data)) dipmix_abort("data must be a non-empty data frame.")
+  if (!all(c(id, time) %in% names(data))) dipmix_abort("id and time must name data columns.")
+  if (anyNA(data[[id]]) || anyNA(data[[time]])) dipmix_abort("Subject and time values must be observed.")
   if (!is.numeric(data[[time]]) || any(!is.finite(data[[time]])))
-    stop("Measurement times must be finite numbers.")
-  if (any(grepl("^\\.dipmix_", names(data)))) stop("Column names beginning .dipmix_ are reserved.")
-  if (!is.null(weights) && !is.null(probability)) stop("Supply weights or probability, not both.")
-  if (!is.null(numerator) && is.null(probability)) stop("numerator requires probability.")
-  # Resolve probabilities before sorting, so vectors retain their row meaning.
+    dipmix_abort("Measurement times must be finite numbers.")
+  if (any(grepl("^\\.dipmix_", names(data)))) dipmix_abort("Column names beginning .dipmix_ are reserved.")
+  if (!is.null(weights) && !is.null(probability)) dipmix_abort("Supply weights or probability, not both.")
+  if (!is.null(numerator) && is.null(probability)) dipmix_abort("numerator requires probability.")
+  # determine probabilities before sorting, so vectors retain their row meaning.
   if (!is.null(probability)) {
     p <- weight_vector(probability, data, "probability", probability = TRUE)
     r <- if (is.null(numerator)) rep(1, nrow(data)) else
       weight_vector(numerator, data, "numerator", probability = TRUE)
     w <- r / p
   } else {
-    if (is.null(weights)) stop("Supply weights or probability.")
+    if (is.null(weights)) dipmix_abort("Supply weights or probability.")
     w <- weight_vector(weights, data, "weights")
   }
   s <- if (!is.null(subject_weights)) weight_vector(subject_weights, data, "subject_weights") else NULL
@@ -66,7 +61,7 @@ dipmix_weights <- function(data, id, time, weights = NULL,
     s <- w[first]
   } else {
     s <- s[ord]
-    if (any(s != s[first][index])) stop("Subject weights must be constant within each subject.")
+    if (any(s != s[first][index])) dipmix_abort("Subject weights must be constant within each subject.")
     s <- s[first]
   }
   # Count subjects, rather than visits, when finding the mean. A subject with
@@ -95,12 +90,12 @@ dipmix_weights <- function(data, id, time, weights = NULL,
 #' @keywords internal
 weight_vector <- function(x, data, label, probability = FALSE) {
   if (is.character(x) && length(x) == 1L) {
-    if (!x %in% names(data)) stop(label, " column was not found.")
+    if (!x %in% names(data)) dipmix_abort(label, " column was not found.")
     x <- data[[x]]
   }
   if (!is.numeric(x) || length(x) != nrow(data) || anyNA(x) ||
       any(!is.finite(x)) || any(x <= 0))
-    stop(label, " must contain one finite positive number per row.")
-  if (probability && any(x > 1)) stop(label, " must be at most one.")
+    dipmix_abort(label, " must contain one finite positive number per row.")
+  if (probability && any(x > 1)) dipmix_abort(label, " must be at most one.")
   as.numeric(x)
 }

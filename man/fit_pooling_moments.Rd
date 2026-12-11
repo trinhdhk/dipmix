@@ -4,15 +4,24 @@
 \alias{fit_pooling_moments}
 \title{Extract estimates and covariances from one fitted model}
 \usage{
-fit_pooling_moments(object, variables = NULL)
+fit_pooling_moments(
+  object,
+  variables = NULL,
+  on_bad_hessian = c("omit", "error"),
+  label = "The TMB fit"
+)
 }
 \arguments{
 \item{object}{A dipmix fit.}
 
 \item{variables}{Parameter names or NULL.}
+
+\item{on_bad_hessian}{Omit with a warning, or stop, when a TMB Hessian is invalid.}
+
+\item{label}{Name identifying the fit in a message.}
 }
 \value{
-An estimate vector and its within-fit covariance matrix.
+An estimate vector and covariance, or NULL for an omitted TMB fit.
 }
 \description{
 Extract estimates and covariances from one fitted model

@@ -1,0 +1,93 @@
+---
+title: "Inference, model checks and plots"
+format:
+  html:
+    toc: true
+    html-math-method: mathjax
+engine: knitr
+vignette: >
+  %\VignetteIndexEntry{Inference, model checks and plots}
+  %\VignetteEngine{quarto::html}
+  %\VignetteEncoding{UTF-8}
+---
+
+## Check the estimates
+
+```{r}
+library(dipmix)
+
+observed <- simulate_dipmix(n = 120, visits = 4, seed = 16)
+formula <- y ~ time + (1 | id)
+fit <- dipme(formula, observed, "id", "time",
+           probability = "probability", backend = "TMB")
+fixef(fit)
+head(ranef(fit, summary = FALSE)$id)
+```
+
+`fixef()` reports the common regression coefficients. `ranef()` gives the fitted deviations for individual subjects. Use `VarCorr()` to report between-subject variation. For RTMB fits, check convergence and the Hessian in `summary()` before interpreting standard errors. For Bayesian fits, inspect chain mixing, R-hat, effective sample sizes and divergent transitions.
+
+## Plot and compare predictions
+
+```{r}
+#| fig-alt: "Fitted mean marker trajectory with a shaded confidence interval."
+grid <- data.frame(time = seq(1, 4, length.out = 40))
+conditional_effects(fit, newdata = grid)
+```
+
+The band describes uncertainty in the expected response at each visit. To check agreement with the data, compare observed and predicted values at the recorded visits. The following residual plot uses fitted subject effects. Look for systematic changes in the residuals over time or changes in their spread.
+
+```{r}
+#| fig-alt: "Residuals against measurement time with a horizontal line at zero."
+residual <- observed$y - predict(fit, re_formula = NULL)
+plot(observed$time, residual, xlab = "Measurement time",
+     ylab = "Observed minus fitted")
+abline(h = 0, lty = 2)
+```
+
+These checks use the fitted data. For performance in new subjects, hold out entire subjects and repeat the selection and outcome fitting in the training data.
+
+Use `conditional_contrast()` to compare expected responses at two times or for two covariate profiles. It takes the difference within each draw so the comparison retains the association between predictions. For an RTMB fit, use `draw_H()` to save approximate parameter draws. With brms and rstan installed, `posterior_epred()` gives draws of the mean, and `posterior_predict()` also allows for variation in future observations.
+
+```{r}
+#| eval: false
+draw_H(fit, nsim = 1000, seed = 22)
+conditional_contrast(fit, groupA = list(time = 4), groupB = list(time = 1))
+```
+
+## Allow for estimated weights
+
+In this example, survival times are known for the full simulated cohort. We fit an exponential survival model using the baseline variable `proxy`. The Poisson regression with exposure equal to survival time estimates the same rate. We then simulate survival times from the fitted model and re-estimate the rates. The outcome measurements stay fixed.
+
+```{r}
+cohort <- attr(observed, "population")
+survival_data <- cohort[!duplicated(cohort$id), c("proxy", "death")]
+survival_data$event <- 1L
+
+estimate_rate <- function(data) {
+  glm(event ~ proxy + offset(log(death)), data = data, family = poisson())
+}
+rate_at <- function(model, proxy) {
+  predict(model, data.frame(proxy = proxy, death = 1), type = "response")
+}
+selection <- estimate_rate(survival_data)
+observed$p <- exp(-rate_at(selection, observed$proxy) * observed$time)
+main <- dipme(formula, observed, "id", "time", probability = "p", backend = "TMB")
+
+set.seed(92)
+repeats <- lapply(seq_len(6), function(i) {
+  simulated <- survival_data
+  simulated$death <- rexp(nrow(simulated), rate_at(selection, simulated$proxy))
+  updated <- observed
+  updated$p <- exp(-rate_at(estimate_rate(simulated), updated$proxy) * updated$time)
+  updated
+})
+pooled <- mix(main, repeats)
+pooled$variance
+predict(pooled, data.frame(time = 1:4), interval = "confidence")
+```
+
+We use six repeats to keep the example short. Use a survival model that accounts for censoring when event times are incomplete.
+
+Let $m$ be the number of successful repeats. The combined variance is $W+(1+1/m)B$, where $W$ is the mean within-fit covariance and $B$ describes variation between repeats. With a main fit, the estimates and the centre for $B$ come from that fit. Without one, both use the bootstrap mean. The extra $B/m$ allows for using a finite number of repeats.
+
+`mix()` refits datasets and `combine()` pools models that have already been fitted. Failed refits are recorded in `pooled$bootstrap$failed`. At least two valid fits are needed. TMB fits with a non-positive-definite Hessian are omitted with a warning by default. Set `on_bad_hessian = "error"` to stop on such a fit. If the main fit is omitted, point estimates use the bootstrap mean.

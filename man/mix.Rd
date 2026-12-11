@@ -20,6 +20,7 @@ mix(object, ...)
   replicate = NULL,
   trials = NULL,
   variables = NULL,
+  on_bad_hessian = c("omit", "error"),
   ...
 )
 
@@ -45,6 +46,7 @@ mix(object, ...)
   nsim = 4000,
   simulation_seed = NULL,
   include_ranef = FALSE,
+  on_bad_hessian = c("omit", "error"),
   ...
 )
 
@@ -68,6 +70,7 @@ mix(object, ...)
   nsim = 4000,
   simulation_seed = NULL,
   include_ranef = FALSE,
+  on_bad_hessian = c("omit", "error"),
   ...
 )
 }
@@ -99,14 +102,21 @@ measurements have different trial counts, supply a trial column explicitly.}
 
 \item{variables}{Parameters to retain in \code{\link[=combine]{combine()}}.}
 
+\item{on_bad_hessian}{For TMB, \code{"omit"} (default) removes fits with a
+non-positive-definite Hessian and warns; \code{"error"} stops instead. A main
+fit with an invalid Hessian is omitted as reference, and bootstrap means
+then supply the point estimates. See \code{\link[=combine]{combine()}}.}
+
 \item{id, time}{Subject and time column names for a formula call.}
 
 \item{backend, family, prior, stan_backend, draw_hessian, nsim, simulation_seed, include_ranef}{Model and draw settings for a formula call; see \code{\link[=dipme]{dipme()}}.}
 }
 \value{
-A dipmix_combined object. Its fits element contains every bootstrap
+A dipmix_combined object. Its fits element contains successful bootstrap
 fit, its reference element is the main fit or NULL, and bootstrap records the
-repeat names and weight-column choices. All combined-model methods apply.
+successful repeat names and weight-column choices. \code{bootstrap$attempted}
+contains all repeat names and \code{bootstrap$failed} is a data frame of failed
+repeat positions, names and reasons. All combined-model methods apply.
 \code{variance} reports within-replicate variance, between-replicate variance,
 the finite-repeat contribution and total variance for each selected
 parameter. \code{within}, \code{between} and \code{total} contain the full covariance
@@ -118,48 +128,19 @@ the bootstrap mean rather than a main-fit estimate. Predictions keep the
 pooling scales described in \code{\link[=predict.dipmix_combined]{predict.dipmix_combined()}}.
 }
 \description{
-Fits the same model to each supplied bootstrap dataset, then calls
-\code{\link[=combine]{combine()}} with the original fit as \code{reference}. The main fit supplies the
-reported estimates and predicted curves. The bootstrap fits supply
-\out{$W=m^{-1}\sum_k U_k$} and
-\out{$B=(m-1)^{-1}\sum_k(Q_k-Q_0)(Q_k-Q_0)^\mathsf{T}$};
-the corrected covariance is \out{$$T=W+(1+1/m)B.$$}
+Refits the same model to datasets with re-estimated weights. The main fit
+supplies the point estimates. With a formula or an empty-data template,
+point estimates are the mean of the successful bootstrap estimates.
 }
 \details{
-When \code{object} is an empty-data template from \code{\link[=dipme]{dipme()}}, no main fit is used.
-Each bootstrap dataset is fitted using the saved model. Point estimates are
-the mean fitted parameter estimates, and between-repeat variation is centred
-on that mean: \out{$$\bar Q=m^{-1}\sum_k Q_k,\qquad
-B=(m-1)^{-1}\sum_k(Q_k-\bar Q)(Q_k-\bar Q)^\mathsf{T}.$$}
-\code{mix.formula()} first makes an empty-data template and then follows exactly
-the same calculation. TMB scales and correlations are combined on their
-fitted coordinates, including log scales; Bayesian parameter estimates are
-the means of the component posterior means.
+Supply a list of datasets or one data frame with a repeat column. Use the
+same model variables and weight column names throughout. Fitting settings
+and priors are inherited from the main fit or template. A supplied Bayesian
+seed is advanced by one for each repeat.
 
-Provide a list of data frames with one weight column of the same name in
-every dataset, or a stacked data frame with a repeat identifier. The datasets
-and their bootstrap weights must already exist: this method does not simulate
-survival probabilities or generate weights. At least two repeats are needed.
-Both brms and TMB are supported, using the original formula, family and backend.
-Each repeat normalises its own measurement and subject weights, for both
-brms and TMB.
-
-Column names for the weights are inherited from the main fit when available.
-If it was fitted using numeric weight vectors, supply a column name explicitly.
-An explicit \code{weights} column takes precedence over the main probability setup.
-Subject weights default to the main subject-weight column, or the first
-measurement weight when the main fit used that convention. Set
-\code{subject_weights = NULL} explicitly to choose the first-measurement convention.
-
-Fitting settings are retained from the main fit and may be changed through
-\code{...}, for example \code{iter}, \code{chains}, \code{cores} or TMB \code{control}. Models are fitted
-sequentially; brms may run chains in parallel according to \code{cores}. A retained
-or supplied Bayesian seed is advanced by one for each repeat. The Bayesian
-priors are retained from the fitted main model, including its default priors.
-Templates and formula calls retain supplied priors. If no prior is supplied,
-brms chooses its defaults using each bootstrap dataset. Supply explicit
-priors when the same data-dependent prior is needed in every repeat.
-Failed repeats stop the calculation and identify the dataset; none are omitted.
+Failed refits issue a warning and are omitted. At least two valid fits are
+needed. Check the omissions before interpreting the combined estimates.
+Weights and trial counts are checked before fitting.
 }
 \examples{
 d <- simulate_dipmix(40, 4, seed = 12)

@@ -12,6 +12,6 @@ dir.create("inst/notes", showWarnings = FALSE, recursive = TRUE)
 writeLines(c("# Test coverage", "", sprintf("R line coverage: %.1f%%.", percentage),
              "", "Measured with covr::package_coverage(type = 'tests'), selecting R files for the R percentage.",
              "This measures exercised R lines, not confidence interval coverage.",
-             sprintf("Overall R and C++ line coverage: %.1f%%.", overall),
-             "The C++ weighted Gaussian integral is checked against an independent analytic calculation."),
+             sprintf("Overall line coverage: %.1f%%.", overall),
+             "The RTMB likelihood is checked against the analytic Gaussian integral and saved C++ density, derivative and fitted-model calculations."),
            "inst/notes/coverage.md")
